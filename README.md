@@ -1,0 +1,35 @@
+# Kinesia Backend
+
+API construida con **FastAPI** y **Python**, configurada con **GitHub Actions (CI/CD)**, **Docker** y despliegue en **AWS (Amazon ECR + AWS App Runner)**.
+
+> **Nota sobre AWS Amplify:** AWS Amplify Hosting despliega aplicaciones frontend/SSR Node.js, por lo que para alojar un backend **FastAPI (Python)** en AWS con la misma simplicidad, el pipeline CD publica el contenedor en **Amazon ECR** y dispara el despliegue en **AWS App Runner**.
+
+## Desarrollo local
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
+```
+
+## Comandos de calidad y pruebas
+
+- `ruff check .` — Linter
+- `ruff format --check .` — Verificación de formato
+- `pytest --cov=app --cov-report=term-missing` — Tests con cobertura
+
+## CI/CD con GitHub Actions + AWS
+
+- **CI** (`.github/workflows/ci.yml`): se ejecuta en `push` y `pull_request` hacia `main` y `develop` (Ruff lint/format, Pytest y verificación de `docker build`).
+- **CD** (`.github/workflows/cd.yml`): se ejecuta en `push` a `main` o manualmente (`workflow_dispatch`). Valida el código, sube la imagen Docker a **Amazon ECR** y actualiza el servicio en **AWS App Runner**.
+
+### Configuración requerida en GitHub (`Settings > Secrets and variables > Actions`)
+
+**Secrets:**
+- `AWS_ACCESS_KEY_ID` — Access key de IAM con permisos de ECR y App Runner
+- `AWS_SECRET_ACCESS_KEY` — Secret access key de IAM
+- `AWS_REGION` — Región de AWS (ej. `us-east-1`)
+- `ECR_REPOSITORY` — Nombre del repositorio en Amazon ECR (ej. `kinesia-backend`)
+- `APPRUNNER_SERVICE_ARN` — *(Opcional si App Runner tiene auto-deploy por ECR)* ARN del servicio en AWS App Runner
