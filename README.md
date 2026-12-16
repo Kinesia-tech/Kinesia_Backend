@@ -20,6 +20,25 @@ uvicorn app.main:app --reload
 - `ruff format --check .` — Verificación de formato
 - `pytest --cov=app --cov-report=term-missing` — Tests con cobertura
 
+## API de reconocimiento de señas (HU-04)
+
+`POST /v1/recognize` recibe la seña esperada y los **21 puntos (x, y, z)** de la mano
+en la cabecera `X-Internal-Key` con la clave secreta interna:
+
+```bash
+curl -X POST http://localhost:8000/v1/recognize \
+  -H "Content-Type: application/json" \
+  -H "X-Internal-Key: $INTERNAL_API_KEY" \
+  -d '{"expected_sign":"hola","points":[{"x":0,"y":0,"z":0}]}'
+```
+
+Respuesta `200 OK`: `{"predicted_sign", "confidence" (0-1), "is_match", "elapsed_ms"}`.
+`401` si falta/es incorrecta la clave y `422` si los datos están incompletos
+(p. ej. distinto de 21 puntos). Detalle completo en [`documentacion.txt`](documentacion.txt).
+
+Variables de entorno nuevas: `INTERNAL_API_KEY` (obligatoria en producción) y
+`PREDICTOR` (`stub` | `model`).
+
 ## CI/CD con GitHub Actions + AWS
 
 - **CI** (`.github/workflows/ci.yml`): se ejecuta en `push` y `pull_request` hacia `main` y `develop` (Ruff lint/format, Pytest y verificación de `docker build`).

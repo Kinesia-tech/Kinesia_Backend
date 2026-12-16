@@ -1,0 +1,169 @@
+================================================================================
+HU-04 — Servicio base FastAPI para recibir puntos de la mano y predecir señas
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (24/24 tests OK, ruff lint + format OK, cobertura 98%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Como Desarrollador de IA, quiero crear el servicio base en FastAPI que reciba los
+puntos de la mano desde el navegador y los prepare para predecir señas rápido y
+de forma segura.
+
+2. QUÉ SE HIZO (archivos creados / modificados)
+--------------------------------------------------------------------------------
+
+NUEVOS:
+  app/config.py
+      - Clase `Settings` (pydantic-settings) con la configuración desde entorno/.env.
+      - Nueva variable `INTERNAL_API_KEY` (clave secreta interna) y `PREDICTOR`
+        (selector del predictor: "stub" | "model").
+      - Clave por defecto solo para desarrollo local; en producción se debe
+        definir SIEMPRE la variable de entorno (ver punto 5).
+
+  app/schemas.py
+      - `Point3D`: un punto (x, y, z) de la mano. Admite solo campos extra.
+      - `RecognizeRequest`: cuerpo del POST /v1/recognize.
+          · `expected_sign` (obligatorio, 1-100 caracteres)
+          · `points`: EXACTAMENTE 21 puntos (min_length=21, max_length=21)
+      - `RecognizeResponse`: `predicted_sign`, `confidence` (0..1),
+        `is_match` (bool) y `elapsed_ms` (>= 0).
+      - Constante `HAND_POINTS_COUNT = 21` (número de puntos de MediaPipe Hands).
+
+  app/predictor.py
+      - `Predictor` (Protocol): contrato que consume la capa HTTP. Permite
+        enchufar el modelo real de ML más tarde SIN tocar el endpoint.
+      - `StubPredictor`: implementación base determinista (misma mano ->
+        misma predicción). Usa sha256 sobre la geometría para elegir una seña
+        del catálogo `SIGN_CATALOG` y una confianza en [0.30, 0.60].
+        NO es un clasificador real: es un marcador de posición para desarrollar
+        y probar el flujo end-to-end antes de tener modelo entrenado.
+      - `ModelPredictor`: reservado para el modelo real. Devuelve
+        ("desconocido", 0.0) mientras no se haya cargado el artefacto; `load()`
+        lanza FileNotFoundError (pendiente en HU siguientes).
+      - `get_predictor(name)`: fábrica según la configuración.
+      - `normalize_sign()`: normaliza mayúsculas/espacios para comparar señas.
+
+  tests/test_recognize.py   (14 tests — cubren los 2 escenarios de la HU)
+  tests/test_predictor.py   (8 tests — unidad del predictor)
+
+MODIFICADOS:
+  app/main.py
+      - Nuevo endpoint `POST /v1/recognize`.
+      - Nueva dependencia `verify_internal_key`: valida la cabecera
+        `X-Internal-Key` con `secrets.compare_digest` (comparación en tiempo
+        constante) y devuelve 401 si falta o es incorrecta.
+      - Configuración unificada vía `get_settings()` (antes se leía el entorno
+        directamente en main.py).
+
+  .env.example
+      - Documenta INTERNAL_API_KEY y PREDICTOR.
+
+3. API RESULTANTE
+--------------------------------------------------------------------------------
+
+POST /v1/recognize
+Cabecera requerida:
+    X-Internal-Key: <clave secreta interna>
+
+Cuerpo (JSON):
+    {
+      "expected_sign": "hola",
+      "points": [ {"x": 0.12, "y": 0.45, "z": -0.01}, ... ]   // 21 objetos
+    }
+
+Respuesta 200 OK:
+    {
+      "predicted_sign": "agua",
+      "confidence": 0.575,
+      "is_match": false,
+      "elapsed_ms": 0.045
+    }
+
+Errores:
+    401  Clave interna ausente o incorrecta  {"detail": "Clave interna inválida o ausente."}
+    422  Datos incompletos/mal formados      {"detail": [ ...errores de validación... ]}
+         (menos de 21 puntos, más de 21, points ausente, expected_sign ausente,
+          coordenada no numérica, cuerpo vacío, etc.)
+
+Otros endpoints existentes: GET /  y  GET /health  (sin cambios).
+Docs interactivas: GET /docs  (Swagger UI).
+
+Ejemplo con curl:
+    curl -X POST http://localhost:8000/v1/recognize \
+      -H "Content-Type: application/json" \
+      -H "X-Internal-Key: $INTERNAL_API_KEY" \
+      -d '{"expected_sign":"hola","points":[{"x":0,"y":0,"z":0}, ...21...]}'
+
+4. VERIFICACIÓN CONTRA LOS CRITERIOS DE ACEPTACIÓN
+--------------------------------------------------------------------------------
+
+Escenario 1 — Respuesta clara al enviar puntos de la mano
+  ✓ POST /v1/recognize con clave interna válida + seña esperada + 21 puntos
+    responde 200 OK en JSON con: seña predicha (predicted_sign), nivel de
+    confianza de 0 a 1 (confidence), si acertó (is_match) y el tiempo que tardó
+    (elapsed_ms).
+  Tests: test_recognize_returns_prediction_with_confidence_and_timing
+         test_recognize_is_deterministic_for_the_same_points
+         test_recognize_is_match_true_when_signs_differ (is_match True/False)
+
+Escenario 2 — Rechazo limpio de peticiones malas o sin permiso
+  ✓ Sin cabecera X-Internal-Key o con clave incorrecta -> 401.
+  ✓ Menos de 21 puntos (y otros datos incompletos/mal formados) -> 422.
+  ✓ El servicio no se cae: ninguna petición inválida devuelve 5xx
+    (test_rejections_never_return_500).
+  ✓ No se guardan datos personales: no hay base de datos, ni archivo, ni log
+    con los puntos ni con la clave; la petición se procesa en memoria y se
+    descarta. La respuesta de error no revela la clave esperada
+    (test_rejected_requests_do_not_leak_the_expected_key).
+  Tests: test_missing_internal_key_is_rejected_with_401
+         test_wrong_internal_key_is_rejected_with_401
+         test_fewer_than_21_points_is_rejected_with_422
+         test_more_than_21_points_is_rejected_with_422
+         test_missing_points / test_missing_expected_sign / test_invalid_coordinate
+         test_empty_body / test_request_without_body (todos 422)
+         test_rejections_never_return_500
+
+Prueba manual con servidor real (uvicorn, no solo TestClient):
+    sin clave .................. 401
+    clave correcta + 21 puntos . 200 {"predicted_sign":"agua","confidence":0.575,
+                                      "is_match":false,"elapsed_ms":0.045}
+    menos de 21 puntos ......... 422
+    clave incorrecta ........... 401
+
+5. SEGURIDAD Y PRIVACIDAD
+--------------------------------------------------------------------------------
+- La clave viaja SOLO en la cabecera `X-Internal-Key` (no se serializa en el
+  cuerpo ni se imprime en logs).
+- Comparación con `secrets.compare_digest` (evita ataques de timing).
+- Los errores son genéricos: nunca devuelven ni registran la clave.
+- Sin persistencia: no hay DB, ni archivos, ni logging de puntos/coordenadas.
+  No se envía nada a terceros.
+- Configuración centralizada en `app/config.py`; en producción se debe
+  sobreescribir INTERNAL_API_KEY (p. ej. `openssl rand -hex 32`) y no usar el
+  valor por defecto de desarrollo.
+
+6. CÓMO EJECUTARLO Y PROBARLO
+--------------------------------------------------------------------------------
+    python -m venv .venv
+    source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+    pip install -r requirements-dev.txt
+    cp .env.example .env             # y edita INTERNAL_API_KEY
+    uvicorn app.main:app --reload
+
+Comandos de calidad (los mismos que usa CI en GitHub Actions):
+    ruff check .                     # Linter        -> All checks passed!
+    ruff format --check .            # Formato       -> 10 files already formatted
+    pytest --cov=app --cov-report=term-missing   -> 24 passed, cobertura 98%
+
+7. DECISIONES Y NOTAS PARA LAS SIGUIENTES HU
+--------------------------------------------------------------------------------
+- La clave secreta se validó por HEADER (decisión del equipo) en lugar de en
+  el cuerpo JSON.
+- El predictor es conectable: cuando el modelo de ML esté entrenado, basta con
+  implementar `ModelPredictor.load()/predict()` y cambiar `PREDICTOR=model`
+  en el entorno; el endpoint y los tests no cambian.
+- El catálogo de señas (`SIGN_CATALOG` en app/predictor.py) se ampliará con el
+  dataset real.
+- El stub NO debe usarse para métricas de precisión: solo para integración.
