@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from app.config import get_settings
+from app.core.config import get_settings
 from app.main import app
-from app.schemas import HAND_POINTS_COUNT
+from app.schemas.recognize import HAND_POINTS_COUNT
 
 TEST_INTERNAL_KEY = "test-internal-key"
 

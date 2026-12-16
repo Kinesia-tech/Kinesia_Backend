@@ -1,4 +1,4 @@
-"""Esquemas (modelos Pydantic) de la API de reconocimiento de señas."""
+"""Esquemas del endpoint de reconocimiento de señas."""
 
 from pydantic import BaseModel, Field
 

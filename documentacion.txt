@@ -2,7 +2,11 @@
 HU-04 — Servicio base FastAPI para recibir puntos de la mano y predecir señas
 Proyecto: Kinesia Backend
 Fecha: 2026-12-16
-Estado: CUMPLIDA (24/24 tests OK, ruff lint + format OK, cobertura 98%)
+Estado: CUMPLIDA
+Nota: los archivos de esta HU fueron MOVIDOS después por la historia de
+      "Organizar las carpetas del proyecto FastAPI y rutas de salud"
+      (última sección de este documento). Rutas y comportamiento sin cambios.
+      Suite completa actual: 33 tests OK, ruff lint + format OK, cobertura 99%.
 ================================================================================
 
 1. OBJETIVO DE LA HISTORIA
@@ -14,15 +18,15 @@ de forma segura.
 2. QUÉ SE HIZO (archivos creados / modificados)
 --------------------------------------------------------------------------------
 
-NUEVOS:
-  app/config.py
+NUEVOS (ubicación actual tras la reorganización de carpetas):
+  app/core/config.py
       - Clase `Settings` (pydantic-settings) con la configuración desde entorno/.env.
       - Nueva variable `INTERNAL_API_KEY` (clave secreta interna) y `PREDICTOR`
         (selector del predictor: "stub" | "model").
       - Clave por defecto solo para desarrollo local; en producción se debe
         definir SIEMPRE la variable de entorno (ver punto 5).
 
-  app/schemas.py
+  app/schemas/recognize.py
       - `Point3D`: un punto (x, y, z) de la mano. Admite solo campos extra.
       - `RecognizeRequest`: cuerpo del POST /v1/recognize.
           · `expected_sign` (obligatorio, 1-100 caracteres)
@@ -31,7 +35,7 @@ NUEVOS:
         `is_match` (bool) y `elapsed_ms` (>= 0).
       - Constante `HAND_POINTS_COUNT = 21` (número de puntos de MediaPipe Hands).
 
-  app/predictor.py
+  app/ml/predictor.py
       - `Predictor` (Protocol): contrato que consume la capa HTTP. Permite
         enchufar el modelo real de ML más tarde SIN tocar el endpoint.
       - `StubPredictor`: implementación base determinista (misma mano ->
@@ -140,7 +144,7 @@ Prueba manual con servidor real (uvicorn, no solo TestClient):
 - Los errores son genéricos: nunca devuelven ni registran la clave.
 - Sin persistencia: no hay DB, ni archivos, ni logging de puntos/coordenadas.
   No se envía nada a terceros.
-- Configuración centralizada en `app/config.py`; en producción se debe
+- Configuración centralizada en `app/core/config.py`; en producción se debe
   sobreescribir INTERNAL_API_KEY (p. ej. `openssl rand -hex 32`) y no usar el
   valor por defecto de desarrollo.
 
@@ -154,8 +158,8 @@ Prueba manual con servidor real (uvicorn, no solo TestClient):
 
 Comandos de calidad (los mismos que usa CI en GitHub Actions):
     ruff check .                     # Linter        -> All checks passed!
-    ruff format --check .            # Formato       -> 10 files already formatted
-    pytest --cov=app --cov-report=term-missing   -> 24 passed, cobertura 98%
+    ruff format --check .            # Formato       -> todos los archivos formateados
+    pytest --cov=app --cov-report=term-missing   -> 33 passed, cobertura 99%
 
 7. DECISIONES Y NOTAS PARA LAS SIGUIENTES HU
 --------------------------------------------------------------------------------
@@ -164,6 +168,130 @@ Comandos de calidad (los mismos que usa CI en GitHub Actions):
 - El predictor es conectable: cuando el modelo de ML esté entrenado, basta con
   implementar `ModelPredictor.load()/predict()` y cambiar `PREDICTOR=model`
   en el entorno; el endpoint y los tests no cambian.
-- El catálogo de señas (`SIGN_CATALOG` en app/predictor.py) se ampliará con el
-  dataset real.
+- El catálogo de señas (`SIGN_CATALOG` en app/ml/predictor.py) se ampliará con
+  el dataset real.
 - El stub NO debe usarse para métricas de precisión: solo para integración.
+
+
+================================================================================
+Historia — Organizar las carpetas del proyecto FastAPI y rutas de salud
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (33/33 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Crear la estructura app/{api/v1,core,ml,schemas}, cargar variables desde .env y
+crear GET /health (responde {"status":"ok"}) para saber si el servidor está vivo.
+Verificación pedida: correr `uvicorn app.main:app --reload` y abrir
+http://localhost:8000/docs para probar /health.
+
+2. ESTRUCTURA FINAL DEL PROYECTO
+--------------------------------------------------------------------------------
+Kinesia_Backend/
+├── app/
+│   ├── main.py                  # Punto de entrada: instancia FastAPI, CORS y
+│   │                            # registro de routers (único lugar que arma la app)
+│   ├── api/                     # Capa HTTP (rutas)
+│   │   └── v1/
+│   │       ├── __init__.py      # api_router = health + recognize (versión v1)
+│   │       ├── health.py        # GET  /health   y  /v1/health
+│   │       └── recognize.py     # POST /v1/recognize
+│   ├── core/                    # Configuración y seguridad transversales
+│   │   ├── config.py            # Settings (pydantic-settings) + get_settings()
+│   │   └── security.py          # verify_internal_key + dependencia InternalKeyDep
+│   ├── ml/                      # Capa de machine learning
+│   │   └── predictor.py         # Predictor (Protocol), StubPredictor, ModelPredictor
+│   └── schemas/                 # Modelos de datos Pydantic
+│       ├── recognize.py         # Point3D, RecognizeRequest, RecognizeResponse
+│       └── health.py            # HealthResponse
+├── tests/
+│   ├── test_main.py             # rutas, /health y /docs
+│   ├── test_config.py           # carga de variables desde .env
+│   ├── test_recognize.py        # HU-04 (endpoint de reconocimiento)
+│   └── test_predictor.py        # unidad del predictor
+├── .env.example                 # plantilla de variables de entorno
+├── documentacion.txt            # este documento
+├── Dockerfile / .github/        # CI/CD (sin cambios)
+
+Regla de dependencias (sin cíclos):  main -> api/v1 -> core, ml, schemas
+                                     ml -> schemas
+                                     core -> (solo librerías externas)
+
+3. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+- MOVIDOS (mismo código, nueva ruta; se actualizaron todos los imports):
+    app/config.py       -> app/core/config.py
+    app/predictor.py    -> app/ml/predictor.py
+    app/schemas.py      -> app/schemas/recognize.py  (+ app/schemas/health.py)
+    verify_internal_key -> app/core/security.py (ahora vive en core, no en main)
+
+- NUEVOS:
+    app/api/__init__.py, app/api/v1/__init__.py
+        api_router que agrega los routers de health y recognize.
+    app/api/v1/health.py
+        GET /health -> HealthResponse {"status": "ok"}   (sin autenticación)
+    app/schemas/health.py
+        Modelo `HealthResponse` para documentarlo en OpenAPI.
+    app/schemas/__init__.py
+        Re-exporta los modelos (`from app.schemas import RecognizeRequest`).
+    tests/test_config.py   (5 tests de carga de .env)
+    tests/test_main.py     ampliado (rutas, /health, /docs)
+
+- CARGA DE VARIABLES DESDE .env:
+    `app/core/config.py` usa pydantic-settings con `env_file=".env"` y
+    `env_file_encoding="utf-8"`. Prioridad: variable de entorno real > .env > valor
+    por defecto. Para usarlo: `cp .env.example .env` y editar los valores.
+
+- RUTAS RESULTANTES:
+    GET  /                -> {"message": "Welcome to <APP_NAME>"}
+    GET  /health          -> {"status": "ok"}      <-- health check principal
+    GET  /v1/health       -> {"status": "ok"}      (misma ruta bajo /v1)
+    POST /v1/recognize    -> predicción de la seña (requiere X-Internal-Key)
+    GET  /docs            -> Swagger UI
+    GET  /openapi.json    -> esquema OpenAPI
+
+4. VERIFICACIÓN (lo que pide la historia)
+--------------------------------------------------------------------------------
+Se corrió exactamente lo indicado:
+
+    uvicorn app.main:app --reload      (puerto 8000)
+
+y se comprobó en el navegador/curl:
+
+    GET http://localhost:8000/docs ............ 200 (Swagger UI carga)
+    GET http://localhost:8000/health .......... 200 {"status":"ok"}
+    GET http://localhost:8000/v1/health ....... 200 {"status":"ok"}
+
+Comprobación de que el .env se carga (copiando .env.example a .env con
+APP_NAME="Kinesia API desde .env" e INTERNAL_API_KEY=smoke-key-123):
+
+    GET /            -> {"message":"Welcome to Kinesia API desde .env"}   200
+    POST /v1/recognize con X-Internal-Key: smoke-key-123 -> 200 (clave leída del .env)
+    POST /v1/recognize sin clave -> 401
+
+Tests automatizados nuevos/asociados:
+    test_health_check_returns_status_ok            (responde exactamente {"status":"ok"})
+    test_health_check_is_available_under_v1_too
+    test_docs_are_available_for_manual_testing     (/docs y /openapi.json -> 200)
+    test_expected_routes_are_registered            (/, /health, /v1/health, /v1/recognize)
+    test_openapi_documents_the_v1_endpoints
+    test_settings_load_values_from_dotenv_file     (lee APP_NAME/INTERNAL_API_KEY del .env)
+    test_real_environment_overrides_dotenv_file    (entorno > .env)
+    test_settings_have_defaults_without_env_file / cors / is_production
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 20 files already formatted
+    pytest --cov=app      -> 33 passed, cobertura 99%
+
+5. NOTAS
+--------------------------------------------------------------------------------
+- El Dockerfile copia `app ./app`, por lo que las subcarpetas nuevas entran en la
+  imagen sin cambios en el build.
+- Los imports antiguos dejaron de existir: usar siempre las rutas nuevas
+  (`app.core.config`, `app.ml.predictor`, `app.schemas.recognize`).
+- `GET /health` queda sin clave interna a propósito: es un sondeo de vida para el
+  load balancer / monitoreo y no expone datos.
+

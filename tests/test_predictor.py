@@ -2,14 +2,14 @@
 
 import pytest
 
-from app.predictor import (
+from app.ml.predictor import (
     UNKNOWN_SIGN,
     ModelPredictor,
     StubPredictor,
     get_predictor,
     normalize_sign,
 )
-from app.schemas import HAND_POINTS_COUNT, Point3D
+from app.schemas.recognize import HAND_POINTS_COUNT, Point3D
 
 
 def _points(count: int = HAND_POINTS_COUNT) -> list[Point3D]:

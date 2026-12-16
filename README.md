@@ -11,8 +11,33 @@ python -m venv .venv
 # Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
+cp .env.example .env   # y editar INTERNAL_API_KEY
 uvicorn app.main:app --reload
 ```
+
+Abre `http://localhost:8000/docs` (Swagger) y prueba `GET /health`, que debe
+responder `{"status":"ok"}`.
+
+## Estructura del proyecto
+
+```
+app/
+├── main.py          # instancia FastAPI, CORS y registro de routers
+├── api/v1/          # rutas: health.py (GET /health), recognize.py (POST /v1/recognize)
+├── core/            # config.py (Settings desde .env) y security.py (X-Internal-Key)
+├── ml/              # predictor.py (contrato Predictor + stub + modelo real pendiente)
+└── schemas/         # modelos Pydantic: recognize.py, health.py
+tests/               # pytest (rutas, .env, reconocimiento, predictor)
+```
+
+## Rutas
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/` | Mensaje de bienvenida |
+| GET | `/health` (y `/v1/health`) | `{"status":"ok"}` — sondeo de vida, sin clave |
+| POST | `/v1/recognize` | Reconoce la seña (requiere cabecera `X-Internal-Key`) |
+| GET | `/docs` | Swagger UI |
 
 ## Comandos de calidad y pruebas
 

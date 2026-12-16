@@ -13,7 +13,7 @@ import hashlib
 from collections.abc import Sequence
 from typing import Protocol
 
-from app.schemas import Point3D
+from app.schemas.recognize import Point3D
 
 UNKNOWN_SIGN = "desconocido"
 

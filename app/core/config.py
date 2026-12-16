@@ -1,4 +1,4 @@
-"""Configuración centralizada de la API (leída desde variables de entorno / .env)."""
+"""Configuración centralizada de la API (cargada desde variables de entorno / .env)."""
 
 from functools import lru_cache
 
@@ -9,9 +9,13 @@ DEV_INTERNAL_API_KEY = "dev-internal-key-change-me"
 
 
 class Settings(BaseSettings):
-    """Ajustes de la aplicación cargados desde el entorno."""
+    """Ajustes de la aplicación cargados desde el entorno y desde el archivo `.env`."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     app_name: str = "Kinesia API"
     app_env: str = "development"
@@ -30,5 +34,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Instancia única (singleton) de la configuración."""
+    """Instancia única (singleton) de la configuración.
+
+    Las variables de entorno reales tienen prioridad sobre el archivo `.env`.
+    """
     return Settings()
