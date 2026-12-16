@@ -56,7 +56,7 @@ MODIFICADOS:
   app/main.py
       - Nuevo endpoint `POST /v1/recognize`.
       - Nueva dependencia `verify_internal_key`: valida la cabecera
-        `X-Internal-Key` con `secrets.compare_digest` (comparación en tiempo
+        `X-Internal-API-Key` con `secrets.compare_digest` (comparación en tiempo
         constante) y devuelve 401 si falta o es incorrecta.
       - Configuración unificada vía `get_settings()` (antes se leía el entorno
         directamente en main.py).
@@ -69,7 +69,7 @@ MODIFICADOS:
 
 POST /v1/recognize
 Cabecera requerida:
-    X-Internal-Key: <clave secreta interna>
+    X-Internal-API-Key: <clave secreta interna>
 
 Cuerpo (JSON):
     {
@@ -97,7 +97,7 @@ Docs interactivas: GET /docs  (Swagger UI).
 Ejemplo con curl:
     curl -X POST http://localhost:8000/v1/recognize \
       -H "Content-Type: application/json" \
-      -H "X-Internal-Key: $INTERNAL_API_KEY" \
+      -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
       -d '{"expected_sign":"hola","points":[{"x":0,"y":0,"z":0}, ...21...]}'
 
 4. VERIFICACIÓN CONTRA LOS CRITERIOS DE ACEPTACIÓN
@@ -113,7 +113,7 @@ Escenario 1 — Respuesta clara al enviar puntos de la mano
          test_recognize_is_match_true_when_signs_differ (is_match True/False)
 
 Escenario 2 — Rechazo limpio de peticiones malas o sin permiso
-  ✓ Sin cabecera X-Internal-Key o con clave incorrecta -> 401.
+  ✓ Sin cabecera X-Internal-API-Key o con clave incorrecta -> 401.
   ✓ Menos de 21 puntos (y otros datos incompletos/mal formados) -> 422.
   ✓ El servicio no se cae: ninguna petición inválida devuelve 5xx
     (test_rejections_never_return_500).
@@ -138,7 +138,7 @@ Prueba manual con servidor real (uvicorn, no solo TestClient):
 
 5. SEGURIDAD Y PRIVACIDAD
 --------------------------------------------------------------------------------
-- La clave viaja SOLO en la cabecera `X-Internal-Key` (no se serializa en el
+- La clave viaja SOLO en la cabecera `X-Internal-API-Key` (no se serializa en el
   cuerpo ni se imprime en logs).
 - Comparación con `secrets.compare_digest` (evita ataques de timing).
 - Los errores son genéricos: nunca devuelven ni registran la clave.
@@ -248,7 +248,7 @@ Regla de dependencias (sin cíclos):  main -> api/v1 -> core, ml, schemas
     GET  /                -> {"message": "Welcome to <APP_NAME>"}
     GET  /health          -> {"status": "ok"}      <-- health check principal
     GET  /v1/health       -> {"status": "ok"}      (misma ruta bajo /v1)
-    POST /v1/recognize    -> predicción de la seña (requiere X-Internal-Key)
+    POST /v1/recognize    -> predicción de la seña (requiere X-Internal-API-Key)
     GET  /docs            -> Swagger UI
     GET  /openapi.json    -> esquema OpenAPI
 
@@ -268,7 +268,7 @@ Comprobación de que el .env se carga (copiando .env.example a .env con
 APP_NAME="Kinesia API desde .env" e INTERNAL_API_KEY=smoke-key-123):
 
     GET /            -> {"message":"Welcome to Kinesia API desde .env"}   200
-    POST /v1/recognize con X-Internal-Key: smoke-key-123 -> 200 (clave leída del .env)
+    POST /v1/recognize con X-Internal-API-Key: smoke-key-123 -> 200 (clave leída del .env)
     POST /v1/recognize sin clave -> 401
 
 Tests automatizados nuevos/asociados:
@@ -408,11 +408,128 @@ Resultado de la calidad:
 
 5. NOTAS PARA EL FRONTEND
 --------------------------------------------------------------------------------
-- Enviar siempre la cabecera `X-Internal-Key`; sin ella -> 401.
+- Enviar siempre la cabecera `X-Internal-API-Key`; sin ella -> 401.
 - `hands` debe traer 1 o 2 manos con 21 puntos cada una; cualquier otra cosa
   -> 422 con `detail[].loc` indicando el campo exacto.
 - `input_type` es opcional ("photo" por defecto).
 - Leer `feedback_code` para la UI: ok (confiar), low_confidence (repetir
   captura), no_match (seña distinta a la objetivo), unknown_sign (aún sin modelo).
 - Los formatos están documentados en /docs (Swagger) y en /openapi.json.
+
+
+================================================================================
+Scrum 60 — Proteger el servicio con una clave interna compartida con NestJS
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (73/73 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Agregar una verificación del header `X-Internal-API-Key` para que solo NestJS
+pueda llamarlo y configurar CORS restringido.
+Verificación pedida: llamar a /v1/recognize sin header o con clave incorrecta y
+comprobar que devuelve 401 Unauthorized.
+
+2. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+
+  app/core/security.py
+      - El header pasa a llamarse `X-Internal-API-Key` (constante
+        `INTERNAL_API_KEY_HEADER`); `X-Internal-Key` ya NO se acepta.
+      - `verify_internal_key()` sigue comparando con `secrets.compare_digest`
+        (tiempo constante) contra `INTERNAL_API_KEY`, la MISMA clave que
+        configura NestJS. Falta o clave mala -> 401 Unauthorized con
+        `{"detail":"Clave interna inválida o ausente."}`.
+
+  app/core/config.py
+      - Nuevas constantes de CORS restringido:
+            CORS_ALLOWED_METHODS = ["GET", "POST"]
+            CORS_ALLOWED_HEADERS = ["Content-Type", "X-Internal-API-Key"]
+      - Validador `cors_origins`: exige al menos un origen y PROHÍBE el comodín
+        "*". Si alguien escribe CORS_ORIGINS=* la app no arranca (falla rápido).
+
+  app/main.py
+      - CORSMiddleware ahora usa:
+            allow_origins   = orígenes de CORS_ORIGINS (nunca "*")
+            allow_methods   = ["GET", "POST"]
+            allow_headers   = ["Content-Type", "X-Internal-API-Key"]
+            allow_credentials = False   (sin cookies; la auth es por cabecera)
+
+  .env.example / README.md
+      - Documentan la cabecera nueva y las restricciones de CORS.
+
+  tests/test_security.py   (17 tests nuevos: auth + CORS + configuración)
+
+CAMBIO PARA EL FRONTEND/NestJS (rompe lo anterior):
+    antes: X-Internal-Key        ahora: X-Internal-API-Key
+    (la clave secreta INTERNAL_API_KEY no cambia)
+
+3. VERIFICACIÓN (lo que pide la historia, contra servidor real uvicorn)
+--------------------------------------------------------------------------------
+    curl -X POST http://localhost:8000/v1/recognize ...   (sin cabecera)
+        -> HTTP 401  {"detail":"Clave interna inválida o ausente."}
+
+    curl ... -H "X-Internal-API-Key: mala"                (clave incorrecta)
+        -> HTTP 401  {"detail":"Clave interna inválida o ausente."}
+
+    curl ... -H "X-Internal-Key: <clave válida>"          (nombre antiguo)
+        -> HTTP 401  (ya no se acepta)
+
+    curl ... -H "X-Internal-API-Key: <clave válida>"      (todo correcto)
+        -> HTTP 200  {"predicted_slug":"agua","confidence":0.575,
+                      "is_match":false,"feedback_code":"no_match",
+                      "latency_ms":0.044}
+
+CORS comprobado con cabecera Origin:
+    Origin: http://localhost:5173 (permitido)
+        -> 200 con  access-control-allow-origin: http://localhost:5173
+    Origin: https://evil.example (no permitido)
+        -> 200 SIN cabeceras CORS (el navegador lo bloquea)
+    Preflight OPTIONS con Access-Control-Request-Method: DELETE
+        -> HTTP 400 (solo GET y POST)
+    Preflight con header x-custom-header
+        -> HTTP 400 (solo Content-Type y X-Internal-API-Key)
+
+Tests automatizados (tests/test_security.py, 17):
+    test_recognize_without_header_returns_401_unauthorized
+    test_recognize_with_wrong_key_returns_401_unauthorized
+    test_recognize_with_empty_key_returns_401
+    test_recognize_with_valid_key_returns_200
+    test_legacy_header_name_is_not_accepted (X-Internal-Key -> 401)
+    test_auth_error_does_not_leak_the_shared_key
+    test_health_stays_open_without_the_key
+    test_cors_allows_the_configured_origin
+    test_cors_does_not_expose_unknown_origins
+    test_cors_does_not_allow_credentials
+    test_cors_preflight_allows_origin_method_and_api_key_header
+    test_cors_preflight_rejects_unknown_origin / _unsupported_methods / _headers
+    test_cors_configuration_is_restricted_by_default
+    test_settings_reject_wildcard_origin / _empty_origins
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 21 files already formatted
+    pytest --cov=app      -> 73 passed, cobertura 99%
+
+4. CÓMO LO USA NESTJS
+--------------------------------------------------------------------------------
+    - Misma variable INTERNAL_API_KEY en el .env de NestJS y de este backend.
+    - Enviarla en cada llamada:
+          headers: { "X-Internal-API-Key": process.env.INTERNAL_API_KEY }
+      (axios: `headers: {'X-Internal-API-Key': key}`; fetch: igual en headers).
+    - Desde el navegador solo funciona si el origen está en CORS_ORIGINS;
+      las llamadas server-to-server (NestJS -> FastAPI) no dependen de CORS,
+      pero SÍ llevan la cabecera X-Internal-API-Key.
+    - Nunca exponer la clave en el frontend ni en el repositorio: usar los
+      secrets de GitHub Actions y de AWS App Runner.
+
+5. NOTAS
+--------------------------------------------------------------------------------
+- `GET /health` sigue sin clave a propósito (sondeo de vida para el load
+  balancer / App Runner); no expone datos.
+- Si se necesita otro origen en producción, agregarlo a CORS_ORIGINS en el
+  entorno (p. ej. https://app.kinesia.com), nunca usar "*".
+- Cobertura de app/: 99% (solo queda sin cubrir la rama del modelo real
+  sin cargar en app/ml/predictor.py).
 

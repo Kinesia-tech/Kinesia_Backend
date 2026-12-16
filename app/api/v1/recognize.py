@@ -22,7 +22,7 @@ def recognize(payload: RecognizeRequest, _: InternalKeyDep) -> RecognizeResponse
 
     - **200**: predicción disponible (slug, confianza 0-1, si acertó, feedback
       y latencia).
-    - **401**: falta o es incorrecta la cabecera `X-Internal-Key`.
+    - **401**: falta o es incorrecta la cabecera `X-Internal-API-Key`.
     - **422**: datos incompletos o mal formados (p. ej. una mano con distinto de
       21 puntos, `target_sign` ausente o `input_type` no permitido). El detalle
       indica exactamente qué campo falló.

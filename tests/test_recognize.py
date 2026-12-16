@@ -50,12 +50,12 @@ def _payload(
 
 
 def _post(payload: dict, key: str | None = TEST_INTERNAL_KEY) -> Response:
-    headers = {"X-Internal-Key": key} if key is not None else {}
+    headers = {"X-Internal-API-Key": key} if key is not None else {}
     return client.post("/v1/recognize", json=payload, headers=headers)
 
 
 def _post_no_body(key: str | None = TEST_INTERNAL_KEY) -> Response:
-    headers = {"X-Internal-Key": key} if key is not None else {}
+    headers = {"X-Internal-API-Key": key} if key is not None else {}
     return client.post("/v1/recognize", headers=headers)
 
 

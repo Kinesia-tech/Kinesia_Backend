@@ -24,7 +24,7 @@ responder `{"status":"ok"}`.
 app/
 ├── main.py          # instancia FastAPI, CORS y registro de routers
 ├── api/v1/          # rutas: health.py (GET /health), recognize.py (POST /v1/recognize)
-├── core/            # config.py (Settings desde .env) y security.py (X-Internal-Key)
+├── core/            # config.py (Settings desde .env) y security.py (X-Internal-API-Key)
 ├── ml/              # predictor.py (contrato Predictor + stub + modelo real pendiente)
 └── schemas/         # modelos Pydantic: recognize.py, health.py
 tests/               # pytest (rutas, .env, reconocimiento, predictor)
@@ -36,8 +36,21 @@ tests/               # pytest (rutas, .env, reconocimiento, predictor)
 |---|---|---|
 | GET | `/` | Mensaje de bienvenida |
 | GET | `/health` (y `/v1/health`) | `{"status":"ok"}` — sondeo de vida, sin clave |
-| POST | `/v1/recognize` | Reconoce la seña (requiere cabecera `X-Internal-Key`) |
+| POST | `/v1/recognize` | Reconoce la seña (requiere cabecera `X-Internal-API-Key`) |
 | GET | `/docs` | Swagger UI |
+
+## Seguridad (HU-60)
+
+- **Cabecera obligatoria** `X-Internal-API-Key` en `POST /v1/recognize`: la misma
+  clave secreta que usa NestJS (`INTERNAL_API_KEY`). Sin ella o con la clave
+  incorrecta la API responde **`401 Unauthorized`** (`{"detail":"Clave interna
+  inválida o ausente."}`). `GET /health` queda abierto para los sondeos.
+- **CORS restringido**:
+  - Solo los orígenes de `CORS_ORIGINS` (por defecto `http://localhost:5173`);
+    el comodín `*` está prohibido y la configuración falla al arrancar si aparece.
+  - Solo métodos `GET` y `POST`.
+  - Solo cabeceras `Content-Type` y `X-Internal-API-Key`.
+  - Sin credenciales (no se usan cookies).
 
 ## Comandos de calidad y pruebas
 
@@ -49,12 +62,12 @@ tests/               # pytest (rutas, .env, reconocimiento, predictor)
 
 `POST /v1/recognize` recibe la **seña objetivo**, el **tipo de entrada** y los
 **21 puntos (x, y, z) por mano**; la clave secreta viaja en la cabecera
-`X-Internal-Key`:
+`X-Internal-API-Key`:
 
 ```bash
 curl -X POST http://localhost:8000/v1/recognize \
   -H "Content-Type: application/json" \
-  -H "X-Internal-Key: $INTERNAL_API_KEY" \
+  -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
   -d '{
         "target_sign": "por-favor",
         "input_type": "photo",

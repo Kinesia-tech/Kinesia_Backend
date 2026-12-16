@@ -2,10 +2,15 @@
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Clave por defecto solo para desarrollo local. En producción SIEMPRE se define INTERNAL_API_KEY.
 DEV_INTERNAL_API_KEY = "dev-internal-key-change-me"
+
+# CORS restringido: solo los métodos y cabeceras que la aplicación realmente usa.
+CORS_ALLOWED_METHODS = ["GET", "POST"]
+CORS_ALLOWED_HEADERS = ["Content-Type", "X-Internal-API-Key"]
 
 
 class Settings(BaseSettings):
@@ -22,6 +27,17 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     internal_api_key: str = DEV_INTERNAL_API_KEY
     predictor: str = "stub"  # "stub" (placeholder determinista) | "model" (modelo real, pendiente)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _reject_wildcard_origins(cls, value: str) -> str:
+        """CORS restringido: exige al menos un origen y prohíbe el comodín `*`."""
+        origins = [origin.strip() for origin in value.split(",") if origin.strip()]
+        if not origins:
+            raise ValueError("CORS_ORIGINS debe definir al menos un origen permitido.")
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS no permite el origen comodín '*'.")
+        return value
 
     @property
     def cors_origins_list(self) -> list[str]:
