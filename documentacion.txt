@@ -533,3 +533,91 @@ Resultado de la calidad:
 - Cobertura de app/: 99% (solo queda sin cubrir la rama del modelo real
   sin cargar en app/ml/predictor.py).
 
+
+================================================================================
+Scrum 61 — Centrar y ajustar el tamaño de los 21 puntos de la mano
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (85/85 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Restar la posición de la muñeca (punto 0) a todos los puntos y dividir por el
+tamaño de la mano (distancia muñeca–nudillo medio) para que el modelo reconozca
+la seña igual si el estudiante está cerca, lejos o a un lado de la cámara.
+Verificación pedida: correr una prueba en pytest moviendo los mismos puntos a
+otro lugar de la pantalla y confirmar que el resultado normalizado es idéntico.
+
+2. QUÉ SE HIZO (app/ml/normalization.py)
+--------------------------------------------------------------------------------
+Índices fijos de MediaPipe Hands:
+    WRIST_INDEX             = 0   (muñeca, centro de la mano)
+    MIDDLE_FINGER_MCP_INDEX = 9   (nudillo del dedo medio)
+
+    hand_size(hand)          -> distancia en el plano (x, y) entre el punto 0 y
+                                el punto 9: es la escala de referencia.
+    normalize_hand(hand)     -> devuelve 21 puntos NUEVOS:
+                                (punto - muñeca) / hand_size  en x, y y z.
+                                La mano de entrada no se modifica.
+    normalize_hands(hands)   -> aplica normalize_hand a cada mano (1 o 2).
+
+Por qué queda invariante:
+    - Traslación: al restar la muñeca, mover la mano a otro lugar de la pantalla
+      cambia todos los puntos por lo mismo y el resultado es el mismo.
+    - Escala: al dividir por la distancia muñeca–nudillo medio, la mano normalizada
+      mide siempre 1 unidad, igual si está cerca (grande) que si está lejos
+      (pequeña).
+    - z (profundidad) también se centra en la muñeca y se divide por el mismo
+      tamaño, para que quede en las mismas unidades que x e y. La escala se
+      mide en el plano de la imagen (x, y), que es donde MediaPipe localiza la
+      mano con precisión.
+
+Casos límite (lanzan ValueError, nunca devuelven NaN/inf):
+    - mano con distinto de 21 puntos  -> "Se esperaban 21 puntos ..."
+    - muñeca y nudillo medio en la misma posición (tamaño 0) -> "Tamaño de mano
+      nulo ...", para no dividir por cero.
+
+3. VERIFICACIÓN (lo que pide la historia: pytest con los puntos movidos)
+--------------------------------------------------------------------------------
+Tests nuevos en tests/test_normalization.py (12):
+
+    test_normalized_result_is_identical_when_the_hand_moves_on_screen
+        Misma mano de 21 puntos movida a (+0.33, -0.27, +0.05) en la pantalla
+        -> los 63 valores normalizados son idénticos (desviación máxima
+        3.3e-16, solo redondeo de coma flotante; tolerancia abs=1e-12).
+
+    test_moving_the_hand_keeps_the_normalized_points_exactly_equal
+        Misma prueba con coordenadas binarias exactas -> igualdad BIT A BIT
+        (==), sin tolerancia.
+
+    test_normalization_ignores_how_far_away_the_hand_is
+        Mano al doble de tamaño (cerca) y a la mitad (lejos) -> mismo vector.
+
+    test_normalize_places_the_wrist_at_the_origin
+        Después de normalizar, el punto 0 queda en (0, 0, 0).
+
+    test_normalize_scales_the_hand_to_one_unit_between_wrist_and_middle_mcp
+        La distancia muñeca -> nudillo medio normalizada vale 1.0.
+
+    test_hand_size_is_the_distance_from_wrist_to_middle_finger_mcp
+    test_normalize_keeps_the_21_points_and_does_not_touch_the_input
+        Conserva los 21 puntos, NO muta la entrada y devuelve objetos nuevos.
+
+    test_normalize_rejects_a_hand_without_21_points (0, 20 y 22 puntos)
+    test_normalize_rejects_a_degenerate_hand_with_zero_size
+    test_normalize_hands_applies_to_every_hand
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 23 files already formatted
+    pytest --cov=app      -> 85 passed, cobertura 99%
+
+4. NOTAS
+--------------------------------------------------------------------------------
+- `normalize_hand` todavía no se conecta al endpoint: será el preproceso de
+  entrada del modelo real (siguiente historia). El stub actual sigue recibiendo
+  los puntos crudos, por lo que no cambió ninguna respuesta de /v1/recognize.
+- Las utilidades quedan exportadas desde `app.ml.normalization`:
+  hand_size, normalize_hand, normalize_hands, WRIST_INDEX,
+  MIDDLE_FINGER_MCP_INDEX, MIN_HAND_SIZE.

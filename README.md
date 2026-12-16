@@ -26,8 +26,9 @@ app/
 ├── api/v1/          # rutas: health.py (GET /health), recognize.py (POST /v1/recognize)
 ├── core/            # config.py (Settings desde .env) y security.py (X-Internal-API-Key)
 ├── ml/              # predictor.py (contrato Predictor + stub + modelo real pendiente)
+│                    # y normalization.py (centra en la muñeca y escala los 21 puntos)
 └── schemas/         # modelos Pydantic: recognize.py, health.py
-tests/               # pytest (rutas, .env, reconocimiento, predictor)
+tests/               # pytest (rutas, .env, reconocimiento, predictor, normalización)
 ```
 
 ## Rutas
