@@ -96,6 +96,13 @@ Respuesta `200 OK`:
 
 `feedback_code` ∈ `ok` | `low_confidence` | `unknown_sign` | `no_match`.
 
+**Los puntos se ajustan antes de predecir** (Scrum 61 + 62): se restan a la
+muñeca (punto 0) y se dividen por el tamaño de la mano (distancia muñeca →
+nudillo del dedo medio, punto 9). Así la predicción no cambia si la mano se
+mueve de sitio o se aleja de la cámara, y el frontend puede mandar las
+coordenadas crudas de MediaPipe. Una mano degenerada (21 puntos iguales)
+responde `422` con el motivo en `detail`.
+
 `401` si falta/es incorrecta la clave y `422` si los datos están incompletos:
 el detalle dice **qué campo faltó**, p. ej.
 `{"detail":[{"type":"missing","loc":["body","target_sign"],"msg":"Field required"}]}`.

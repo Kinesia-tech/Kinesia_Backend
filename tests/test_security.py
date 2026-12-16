@@ -21,10 +21,17 @@ UNKNOWN_ORIGIN = "https://evil.example"
 
 client = TestClient(app)
 
+# 21 puntos distintos: la ruta ajusta los puntos (Scrum 61/62) y una mano
+# degenerada (21 puntos idénticos, tamaño 0) se responde con 422, no con 200.
 VALID_BODY = {
     "target_sign": "hola",
     "input_type": "photo",
-    "hands": [[{"x": 0.1, "y": 0.2, "z": 0.3}] * 21],
+    "hands": [
+        [
+            {"x": 0.1 + index * 0.01, "y": 0.2 + index * 0.02, "z": 0.3 - index * 0.005}
+            for index in range(21)
+        ]
+    ],
 }
 
 

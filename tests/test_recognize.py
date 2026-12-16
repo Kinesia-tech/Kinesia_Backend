@@ -8,6 +8,7 @@ from httpx import Response
 
 from app.core.config import get_settings
 from app.main import app
+from app.ml.predictor import SIGN_CATALOG
 from app.schemas.recognize import (
     HAND_POINTS_COUNT,
     MAX_HANDS,
@@ -272,6 +273,7 @@ def test_rejections_never_return_500() -> None:
         {"target_sign": "hola", "hands": [_hand(5)]},
         {"target_sign": "hola", "hands": [[{"x": 1, "y": 2}] * HAND_POINTS_COUNT]},
         {"target_sign": "hola", "input_type": "video", "hands": [_hand()]},
+        {"target_sign": "hola", "hands": [[{"x": 0.4, "y": 0.5, "z": 0.1}] * HAND_POINTS_COUNT]},
         {"target_sign": "hola", "hands": [_hand()], "extra": True},
     ]
 
@@ -287,3 +289,70 @@ def test_feedback_code_type_is_restricted_to_the_documented_values() -> None:
 
     assert set(feedback["enum"]) == FEEDBACK_CODES
     assert FeedbackCode  # existe y es exportable desde app.schemas
+
+
+# --------------------------------------------------------------------------- #
+# Escenario 3: la ruta pasa por la función de ajuste de puntos (Scrum 62)
+# --------------------------------------------------------------------------- #
+def _mediapipe_hand() -> list[dict[str, float]]:
+    """21 puntos con valores típicos de MediaPipe, como los que manda Postman."""
+    return [
+        {
+            "x": 0.5123 + 0.011 * index + 0.003 * (index % 4),
+            "y": 0.7341 - 0.019 * index,
+            "z": -0.021 - 0.005 * index,
+        }
+        for index in range(HAND_POINTS_COUNT)
+    ]
+
+
+def _without_latency(body: dict) -> dict:
+    return {key: value for key, value in body.items() if key != "latency_ms"}
+
+
+def test_recognize_returns_200_and_the_full_json_for_21_test_points() -> None:
+    """Lo que pide la historia: 21 puntos desde Postman -> 200 OK con el JSON completo."""
+    response = _post(_payload(hands=[_mediapipe_hand()]))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {
+        "predicted_slug",
+        "confidence",
+        "is_match",
+        "feedback_code",
+        "latency_ms",
+    }
+    assert body["predicted_slug"] in {"desconocido", *SIGN_CATALOG}
+    assert 0.0 <= body["confidence"] <= 1.0
+    assert isinstance(body["is_match"], bool)
+    assert body["feedback_code"] in FEEDBACK_CODES
+    assert body["latency_ms"] >= 0.0
+
+
+def test_the_same_hand_gives_the_same_answer_wherever_it_is_on_screen() -> None:
+    """Al mover la mano a otro lado de la pantalla la predicción no cambia."""
+    original = _post(_payload(hands=[_hand()])).json()
+    moved = _post(_payload(hands=[_hand(offset=50)])).json()  # +0.5 en x
+
+    assert _without_latency(moved) == _without_latency(original)
+
+
+def test_the_same_hand_gives_the_same_answer_when_it_is_farther_away() -> None:
+    """Al alejar la mano (0.4 de su tamaño) la predicción no cambia."""
+    original = _post(_payload(hands=[_hand()])).json()
+    far_away = [
+        [{"x": point["x"] * 0.4, "y": point["y"] * 0.4, "z": point["z"] * 0.4} for point in _hand()]
+    ]
+
+    assert _without_latency(_post(_payload(hands=far_away)).json()) == _without_latency(original)
+
+
+def test_degenerate_hand_returns_422_instead_of_500() -> None:
+    """Sin tamaño no se puede ajustar: 422 con el motivo, jamás un 500."""
+    collapsed = [{"x": 0.4, "y": 0.5, "z": 0.1}] * HAND_POINTS_COUNT
+
+    response = _post(_payload(hands=[collapsed]))
+
+    assert response.status_code == 422
+    assert "Tamaño de mano nulo" in response.json()["detail"]

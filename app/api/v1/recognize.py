@@ -2,10 +2,11 @@
 
 import time
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from app.core.config import get_settings
 from app.core.security import InternalKeyDep
+from app.ml.normalization import normalize_hands
 from app.ml.predictor import get_predictor, resolve_feedback_code, to_slug
 from app.schemas.recognize import RecognizeRequest, RecognizeResponse
 
@@ -20,19 +21,30 @@ router = APIRouter(tags=["recognize"])
 def recognize(payload: RecognizeRequest, _: InternalKeyDep) -> RecognizeResponse:
     """Recibe la seña objetivo, el tipo de entrada y los puntos de las manos.
 
+    Los puntos pasan primero por el ajuste de la Scrum 61 (se centran en la
+    muñeca y se escalan por el tamaño de la mano) para que el resultado no
+    dependa de la posición ni de la distancia de la mano a la cámara.
+
     - **200**: predicción disponible (slug, confianza 0-1, si acertó, feedback
       y latencia).
     - **401**: falta o es incorrecta la cabecera `X-Internal-API-Key`.
-    - **422**: datos incompletos o mal formados (p. ej. una mano con distinto de
-      21 puntos, `target_sign` ausente o `input_type` no permitido). El detalle
-      indica exactamente qué campo falló.
+    - **422**: datos incompletos, mal formados o geométricamente inválidos
+      (p. ej. una mano con distinto de 21 puntos, `target_sign` ausente,
+      `input_type` no permitido o muñeca y nudillo en la misma posición). El
+      detalle indica exactamente qué campo o qué problema falló.
 
     No se persiste ningún dato: la petición se procesa en memoria y se descarta.
     """
     predictor = get_predictor(get_settings().predictor)
 
+    try:
+        hands = normalize_hands(payload.hands)
+    except ValueError as exc:
+        # Mano degenerada (tamaño 0): se responde 422 con el motivo, nunca 500.
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     start = time.perf_counter()
-    predicted_slug, confidence = predictor.predict(payload.hands)
+    predicted_slug, confidence = predictor.predict(hands)
     latency_ms = (time.perf_counter() - start) * 1000
 
     is_match = predicted_slug == to_slug(payload.target_sign)

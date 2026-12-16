@@ -621,3 +621,98 @@ Resultado de la calidad:
 - Las utilidades quedan exportadas desde `app.ml.normalization`:
   hand_size, normalize_hand, normalize_hands, WRIST_INDEX,
   MIDDLE_FINGER_MCP_INDEX, MIN_HAND_SIZE.
+
+
+================================================================================
+Scrum 62 — Conectar POST /v1/recognize con la función de ajuste de puntos
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (89/89 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Conectar la ruta POST /v1/recognize pasando por la función de ajuste de puntos
+y devolviendo una respuesta válida provisional mientras se entrena el modelo
+real en Semana 2 (así Andrés y Luis pueden integrarlo ya).
+Verificación pedida: enviar 21 puntos de prueba desde Postman y recibir 200 OK
+con el JSON completo.
+
+2. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+
+  app/api/v1/recognize.py
+      - Antes de predecir, la ruta pasa los puntos por la normalización de la
+        Scrum 61:
+              hands = normalize_hands(payload.hands)
+        El predictor (hoy el stub, en Semana 2 el modelo real) recibe SIEMPRE
+        los puntos centrados en la muñeca y escalados por el tamaño de la mano.
+      - Si el ajuste falla (mano degenerada: muñeca y nudillo en la misma
+        posición, tamaño 0) se responde HTTP 422 con el motivo en `detail`;
+        nunca 500.
+      - `latency_ms` sigue midiendo solo la predicción (como documenta el
+        esquema); el ajuste queda fuera del cronómetro.
+      - Docstring actualizado: el 422 también cubre problemas geométricos.
+
+  tests/test_security.py
+      - VALID_BODY traía 21 puntos idénticos (mano de tamaño 0), que ahora la
+        ruta rechaza con 422. Se cambiaron por 21 puntos distintos: esos tests
+        son de autenticación/CORS (HU-60) y el cuerpo solo debía ser válido.
+
+3. VERIFICACIÓN (lo que pide la historia: Postman -> 200 OK con el JSON completo)
+--------------------------------------------------------------------------------
+Se corrió `uvicorn app.main:app --port 8011` y se enviaron peticiones con curl
+(misma mecánica que Postman) usando 21 puntos estilo MediaPipe:
+
+    curl -X POST http://localhost:8011/v1/recognize \
+         -H "Content-Type: application/json" \
+         -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
+         --data-binary @p62_postman.json
+
+    -> HTTP 200
+       {"predicted_slug":"por-favor","confidence":0.451,"is_match":false,
+        "feedback_code":"no_match","latency_ms":0.045}
+
+La misma mano, pero movida a otro lugar de la pantalla (+0.30, -0.25):
+    -> HTTP 200  {"predicted_slug":"por-favor","confidence":0.451,
+                  "is_match":false,"feedback_code":"no_match","latency_ms":0.036}
+
+La misma mano a 0.4 de su tamaño (lejos de la cámara):
+    -> HTTP 200  {"predicted_slug":"por-favor","confidence":0.451,
+                  "is_match":false,"feedback_code":"no_match","latency_ms":0.020}
+
+(El slug y la confianza salen idénticos en los tres casos: la ruta sí pasa por
+normalize_hands; solo cambia la latencia.)
+
+Regresiones comprobadas contra el servidor:
+    sin cabecera X-Internal-API-Key              -> HTTP 401
+    21 puntos idénticos (mano degenerada)        -> HTTP 422
+        {"detail":"Tamaño de mano nulo: la muñeca y el nudillo del dedo medio
+         están en la misma posición, no se puede escalar."}
+    target_sign que coincide con la predicción   -> is_match true / feedback ok
+
+Tests nuevos (tests/test_recognize.py, 4):
+    test_recognize_returns_200_and_the_full_json_for_21_test_points
+        (21 puntos -> 200 con los 5 campos exactos de RecognizeResponse)
+    test_the_same_hand_gives_the_same_answer_wherever_it_is_on_screen
+        (misma mano movida -> mismo slug y confianza)
+    test_the_same_hand_gives_the_same_answer_when_it_is_farther_away
+        (misma mano a 0.4 -> mismo slug y confianza)
+    test_degenerate_hand_returns_422_instead_of_500
+    + la mano degenerada se agregó a test_rejections_never_return_500
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 23 files already formatted
+    pytest --cov=app      -> 89 passed, cobertura 99%
+
+4. NOTAS PARA ANDRÉS Y LUIS (integración)
+--------------------------------------------------------------------------------
+- El contrato NO cambió: mismos campos de entrada (target_sign, input_type,
+  hands) y de salida (predicted_slug, confidence, is_match, feedback_code,
+  latency_ms) definidos en la HU-59.
+- Lo único nuevo del lado del backend: los puntos ya llegan ajustados al
+  modelo, así que el frontend puede mandar las coordenadas crudas de MediaPipe
+  tal cual (cerca, lejos o descentradas) sin preocuparse por normalizar.
+- Si la mano llega degenerada se responde 422 con el motivo en `detail`
+  (nunca 5xx); conviene mostrar ese mensaje tal cual.
