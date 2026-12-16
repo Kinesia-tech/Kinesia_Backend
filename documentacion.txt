@@ -295,3 +295,124 @@ Resultado de la calidad:
 - `GET /health` queda sin clave interna a propósito: es un sondeo de vida para el
   load balancer / monitoreo y no expone datos.
 
+
+================================================================================
+HU-59 — Definir los formatos JSON de entrada y salida con Pydantic
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (56/56 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Definir las clases `HandLandmark(x, y, z)`, `RecognizeRequest` (recibe la seña
+objetivo, si es foto fija o secuencia de frames, y los 21 puntos por mano) y
+`RecognizeResponse` (predicted_slug, confidence, is_match, feedback_code,
+latency_ms).
+Verificación pedida: enviar desde /docs un JSON incompleto y ver que FastAPI
+responde 422 explicando qué campo faltó.
+
+2. CLASES DEFINIDAS (app/schemas/recognize.py)
+--------------------------------------------------------------------------------
+
+HandLandmark            -> { "x": float, "y": float, "z": float }
+    Extra fields prohibidos (extra="forbid").
+
+RecognizeRequest        -> cuerpo de POST /v1/recognize
+    target_sign   string 1..100     OBLIGATORIO   seña objetivo
+    input_type    "photo"|"sequence OPCIONAL      por defecto "photo"
+    hands         HandLandmark[][]  OBLIGATORIO   1 a 2 manos (MAX_HANDS=2)
+                                                 cada mano con EXACTAMENTE 21 puntos
+    + validador model_validator: si una mano no tiene 21 puntos, el error indica
+      cuál ("hands[0] debe tener exactamente 21 puntos, tiene 15.").
+
+RecognizeResponse       -> salida de POST /v1/recognize
+    predicted_slug string             slug de la seña predicha ("por-favor")
+    confidence     float 0..1         nivel de confianza
+    is_match       bool               ¿coincide con target_sign?
+    feedback_code  "ok" | "low_confidence" | "unknown_sign" | "no_match"
+    latency_ms     float >= 0         tiempo de predicción en milisegundos
+
+Tipos exportados desde app/schemas: HandLandmark, RecognizeRequest,
+RecognizeResponse, InputType, FeedbackCode, HAND_POINTS_COUNT, MAX_HANDS.
+
+Lógica de feedback_code (app/ml/predictor.py :: resolve_feedback_code):
+    1. slug == "desconocido"            -> unknown_sign   (sin modelo cargado)
+    2. is_match == False                 -> no_match
+    3. confidence < 0.5 (umbral)         -> low_confidence
+    4. en otro caso                      -> ok
+
+Normalización de la seña objetivo (app/ml/predictor.py :: to_slug):
+    "Por Favor" / "por favor" / "POR FAVOR" -> "por-favor", sin acentos ni
+    mayúsculas, de modo que target_sign y predicted_slug siempre se comparan
+    en el mismo formato.
+
+3. CAMBIOS RESPECTO A HU-04 (contrato roto para el frontend)
+--------------------------------------------------------------------------------
+    antes (HU-04)              ahora (HU-59)
+    ---------------------------------------------------------------
+    expected_sign       ->     target_sign
+    (no existía)        ->     input_type ("photo" | "sequence")
+    points[21]          ->     hands: [[21 puntos], [21 puntos]]
+    Point3D             ->     HandLandmark
+    predicted_sign      ->     predicted_slug
+    (no existía)        ->     feedback_code
+    elapsed_ms          ->     latency_ms
+    normalize_sign()    ->     to_slug()
+
+4. VERIFICACIÓN (lo que pide la historia: JSON incompleto desde /docs)
+--------------------------------------------------------------------------------
+Se corrió `uvicorn app.main:app --reload` y se enviaron peticiones al endpoint
+(documentación interactiva en http://localhost:8000/docs):
+
+a) Cuerpo vacío {} -> HTTP 422 explicando QUÉ campo faltó:
+   {"detail":[
+     {"type":"missing","loc":["body","target_sign"],"msg":"Field required","input":{}},
+     {"type":"missing","loc":["body","hands"],"msg":"Field required","input":{}}
+   ]}
+
+b) Falta solo hands -> HTTP 422:
+   {"detail":[{"type":"missing","loc":["body","hands"],"msg":"Field required",
+               "input":{"target_sign":"hola"}}]}
+
+c) Mano con 15 puntos -> HTTP 422 con la mano exacta:
+   {"detail":[{"type":"value_error","loc":["body"],
+               "msg":"Value error, hands[0] debe tener exactamente 21 puntos, tiene 15."}]}
+
+d) input_type inválido ("video") -> HTTP 422 con loc ["body","input_type"].
+
+e) Petición válida -> HTTP 200:
+   {"predicted_slug":"agua","confidence":0.575,"is_match":false,
+    "feedback_code":"no_match","latency_ms":0.044}
+
+Tests automatizados (23 nuevos en esta HU; total 33 -> 56):
+    test_recognize_returns_the_documented_response_fields  (5 campos exactos)
+    test_recognize_accepts_a_fixed_photo / _sequence_of_frames / _one_or_two_hands
+    test_input_type_defaults_to_photo_when_absent
+    test_target_sign_is_compared_as_slug ("Por Favor" == "por-favor")
+    test_missing_target_sign_returns_422_and_names_the_field   (loc + msg)
+    test_missing_hands_returns_422_and_names_the_field
+    test_empty_body_returns_422_listing_missing_fields
+    test_fewer/more_than_21_points, test_second_hand_with_wrong_point_count
+    test_empty_hands_list, test_more_than_two_hands, test_invalid_input_type
+    test_invalid_coordinate, test_rejections_never_return_500
+    test_feedback_unknown_sign_when_no_model_is_loaded (PREDICTOR=model)
+    test_feedback_code_type_is_restricted_to_the_documented_values (enum OpenAPI)
+    test_openapi_exposes_the_pydantic_json_formats (HandLandmark/Request/Response)
+    test_to_slug_* (6 casos + idempotencia) y test_feedback_* (4 códigos)
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 20 files already formatted
+    pytest --cov=app      -> 56 passed, cobertura 99%
+
+5. NOTAS PARA EL FRONTEND
+--------------------------------------------------------------------------------
+- Enviar siempre la cabecera `X-Internal-Key`; sin ella -> 401.
+- `hands` debe traer 1 o 2 manos con 21 puntos cada una; cualquier otra cosa
+  -> 422 con `detail[].loc` indicando el campo exacto.
+- `input_type` es opcional ("photo" por defecto).
+- Leer `feedback_code` para la UI: ok (confiar), low_confidence (repetir
+  captura), no_match (seña distinta a la objetivo), unknown_sign (aún sin modelo).
+- Los formatos están documentados en /docs (Swagger) y en /openapi.json.
+

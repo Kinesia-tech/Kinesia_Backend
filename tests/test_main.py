@@ -54,3 +54,26 @@ def test_openapi_documents_the_v1_endpoints() -> None:
     assert "get" in schema["paths"]["/health"]
     assert "get" in schema["paths"]["/v1/health"]
     assert "post" in schema["paths"]["/v1/recognize"]
+
+
+def test_openapi_exposes_the_pydantic_json_formats() -> None:
+    """Los formatos JSON de entrada/salida deben estar documentados en /docs."""
+    models = client.get("/openapi.json").json()["components"]["schemas"]
+
+    assert {"HandLandmark", "RecognizeRequest", "RecognizeResponse"} <= set(models)
+
+    request_props = models["RecognizeRequest"]["properties"]
+    assert {"target_sign", "input_type", "hands"} <= set(request_props)
+    assert set(models["RecognizeRequest"]["required"]) == {"target_sign", "hands"}
+
+    response_props = models["RecognizeResponse"]["properties"]
+    assert set(response_props) == {
+        "predicted_slug",
+        "confidence",
+        "is_match",
+        "feedback_code",
+        "latency_ms",
+    }
+
+    landmark_props = models["HandLandmark"]["properties"]
+    assert set(landmark_props) == {"x", "y", "z"}

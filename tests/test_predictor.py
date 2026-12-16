@@ -1,38 +1,48 @@
-"""Tests unitarios del predictor (contrato conectable para el modelo real)."""
+"""Tests unitarios del predictor y de las utilidades de formato (slug, feedback)."""
 
 import pytest
 
 from app.ml.predictor import (
-    UNKNOWN_SIGN,
+    LOW_CONFIDENCE_THRESHOLD,
+    SIGN_CATALOG,
+    UNKNOWN_SLUG,
     ModelPredictor,
     StubPredictor,
     get_predictor,
-    normalize_sign,
+    resolve_feedback_code,
+    to_slug,
 )
-from app.schemas.recognize import HAND_POINTS_COUNT, Point3D
+from app.schemas.recognize import HAND_POINTS_COUNT, HandLandmark
 
 
-def _points(count: int = HAND_POINTS_COUNT) -> list[Point3D]:
-    return [Point3D(x=i / 100, y=i / 50, z=i / 200) for i in range(count)]
+def _hand(count: int = HAND_POINTS_COUNT) -> list[HandLandmark]:
+    return [HandLandmark(x=i / 100, y=i / 50, z=i / 200) for i in range(count)]
 
 
-def test_stub_predictor_returns_sign_within_confidence_range() -> None:
-    sign, confidence = StubPredictor().predict(_points())
+def test_stub_predictor_returns_slug_within_confidence_range() -> None:
+    slug, confidence = StubPredictor().predict([_hand()])
 
-    assert sign
+    assert slug in SIGN_CATALOG
     assert 0.0 <= confidence <= 1.0
 
 
 def test_stub_predictor_is_deterministic() -> None:
-    points = _points()
+    hands = [_hand()]
 
-    assert StubPredictor().predict(points) == StubPredictor().predict(points)
+    assert StubPredictor().predict(hands) == StubPredictor().predict(hands)
+
+
+def test_stub_predictor_handles_multiple_hands() -> None:
+    slug, confidence = StubPredictor().predict([_hand(), _hand()])
+
+    assert slug in SIGN_CATALOG
+    assert 0.0 <= confidence <= 1.0
 
 
 def test_model_predictor_returns_unknown_until_model_is_loaded() -> None:
-    sign, confidence = ModelPredictor().predict(_points())
+    slug, confidence = ModelPredictor().predict([_hand()])
 
-    assert sign == UNKNOWN_SIGN
+    assert slug == UNKNOWN_SLUG
     assert confidence == 0.0
 
 
@@ -51,6 +61,42 @@ def test_get_predictor_returns_stub_by_default() -> None:
     assert isinstance(get_predictor("model"), ModelPredictor)
 
 
-def test_normalize_sign_ignores_case_and_spaces() -> None:
-    assert normalize_sign("  Hola  ") == normalize_sign("hola")
-    assert normalize_sign("te   quiero") == normalize_sign("te quiero")
+# --------------------------------------------------------------------------- #
+# Formato de los slugs
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("hola", "hola"),
+        ("Por Favor", "por-favor"),
+        ("seña", "sena"),
+        ("  Te   Quiero  ", "te-quiero"),
+        ("¡Gracias!", "gracias"),
+        ("", ""),
+    ],
+)
+def test_to_slug_normalizes_any_target_sign(text: str, expected: str) -> None:
+    assert to_slug(text) == expected
+
+
+def test_to_slug_is_idempotent() -> None:
+    assert to_slug(to_slug("Por Favor")) == to_slug("Por Favor")
+
+
+# --------------------------------------------------------------------------- #
+# Códigos de feedback (HU-59)
+# --------------------------------------------------------------------------- #
+def test_feedback_ok_when_match_and_confidence_is_high() -> None:
+    assert resolve_feedback_code("hola", True, 0.9) == "ok"
+
+
+def test_feedback_low_confidence_when_match_but_low_score() -> None:
+    assert resolve_feedback_code("hola", True, LOW_CONFIDENCE_THRESHOLD - 0.1) == ("low_confidence")
+
+
+def test_feedback_no_match_when_target_differs() -> None:
+    assert resolve_feedback_code("hola", False, 0.9) == "no_match"
+
+
+def test_feedback_unknown_sign_has_priority_over_no_match() -> None:
+    assert resolve_feedback_code(UNKNOWN_SLUG, False, 0.0) == "unknown_sign"

@@ -6,15 +6,21 @@ Ej.: `from app.schemas import RecognizeRequest`
 from app.schemas.health import HealthResponse
 from app.schemas.recognize import (
     HAND_POINTS_COUNT,
-    Point3D,
+    MAX_HANDS,
+    FeedbackCode,
+    HandLandmark,
+    InputType,
     RecognizeRequest,
     RecognizeResponse,
 )
 
 __all__ = [
+    "FeedbackCode",
     "HAND_POINTS_COUNT",
+    "HandLandmark",
+    "InputType",
+    "MAX_HANDS",
     "HealthResponse",
-    "Point3D",
     "RecognizeRequest",
     "RecognizeResponse",
 ]
