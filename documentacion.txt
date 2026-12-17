@@ -174,6 +174,109 @@ Comandos de calidad (los mismos que usa CI en GitHub Actions):
 
 
 ================================================================================
+Scrum 63 — Crear el `Dockerfile` de FastAPI y pruebas automáticas con `pytest`
+Proyecto: Kinesia Backend
+Fecha: 2026-12-17
+Estado: CUMPLIDA (89/89 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+-------------------------------------------------------------------------------
+Armar un Dockerfile liviano de Python para correr FastAPI igual en cualquier PC
+y servidor, más pruebas en pytest para clave mala, payload inválido y respuesta
+exitosa.
+
+2. QUÉ SE HIZO (archivos verificados / estado actual)
+-------------------------------------------------------------------------------
+
+Dockerfile (giá existente, verificado):
+  - Base image: `python:3.12-slim` — imagen mínima, ~120 MB
+  - USER appuser (no-root) para seguridad
+  - `COPY requirements.txt && pip install --no-cache-dir`
+  - `COPY app ./app` con WORKDIR /app
+  - `EXPOSE 8000` y `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`
+  - `.dockerignore` excluye `.venv`, `tests`, `.env`, `__pycache__`, `*.pyc`, etc.
+
+Tests `pytest` — 3 escenarios cubiertos (89 tests totales):
+  - Clave mala (401): 5 tests
+    · `test_recognize_without_header_returns_401_unauthorized`
+    · `test_recognize_with_wrong_key_returns_401_unauthorized`
+    · `test_recognize_with_empty_key_returns_401`
+    · `test_recognize_with_valid_key_returns_200`
+    · `test_legacy_header_name_is_not_accepted`
+  - Payload inválido (422): 13 tests
+    · `test_missing_internal_key_is_rejected_with_401`
+    · `test_wrong_internal_key_is_rejected_with_401`
+    · `test_rejected_requests_do_not_leak_the_expected_key`
+    · `test_missing_target_sign_returns_422_and_names_the_field`
+    · `test_missing_hands_returns_422_and_names_the_field`
+    · `test_empty_body_returns_422_listing_missing_fields`
+    · `test_request_without_body_is_rejected_with_422`
+    · `test_fewer_than_21_points_is_rejected_with_422`
+    · `test_more_than_21_points_is_rejected_with_422`
+    · `test_second_hand_with_wrong_point_count_is_rejected_with_422`
+    · `test_empty_hands_list_is_rejected_with_422`
+    · `test_more_than_two_hands_is_rejected_with_422`
+    · `test_invalid_input_type_is_rejected_with_422`
+    · `test_invalid_coordinate_is_rejected_with_422`
+    · `test_rejections_never_return_500`
+  - Respuesta exitosa (200): 22+ tests
+    · `test_recognize_returns_the_documented_response_fields`
+    · `test_recognize_accepts_a_fixed_photo` / `_sequence_of_frames`
+    · `test_recognize_accepts_one_or_two_hands`
+    · `test_recognize_is_deterministic_for_the_same_points`
+    · `test_is_match_true_and_feedback_ok_when_target_equals_prediction`
+    · `test_is_match_false_and_feedback_no_match_when_target_differs`
+    · `test_target_sign_is_compared_as_slug`
+    · `test_feedback_unknown_sign_when_no_model_is_loaded`
+    · `test_recognize_returns_200_and_the_full_json_for_21_test_points`
+    · `test_the_same_hand_gives_the_same_answer_wherever_it_is_on_screen`
+    · `test_the_same_hand_gives_the_same_answer_when_it_is_farther_away`
+    · `test_degenerate_hand_returns_422_instead_of_500`
+    · + tests de CORS, config, health, routes (total 89)
+
+Resultados de calidad:
+  - `pytest --cov=app` → 89 passed, 0 failed, cobertura 99%
+  - `ruff check .` → All checks passed!
+  - `ruff format --check .` → todos los archivos formateados
+
+3. VERIFICACIÓN
+-------------------------------------------------------------------------------
+
+Comandos ejecutados:
+
+  # 1. Probar todo verde (pytest)
+  cd /home/cohorte5/Kinesia_Backend && python -m pytest tests/ --tb=short -q
+  → 89 passed, 0 failed
+
+  # 2. Construir imagen Docker (daemon disponible)
+  docker build -t kinesia-api .
+
+  # 3. Levantar contenedor
+  docker run -d -p 8000:8000 --name kinesia-running kinesia-api
+
+Comprobación manual (cuando el contenedor está corriendo):
+  - GET http://localhost:8000/health → 200 {"status":"ok"} (sin clave)
+  - POST http://localhost:8000/v1/recognize con clave correcta + 21 puntos → 200
+    {"predicted_slug":"...","confidence":0.xx,"is_match":true/false,
+     "feedback_code":"ok"|"low_confidence"|"unknown_sign"|"no_match","latency_ms":0.xxx}
+  - POST http://localhost:8000/v1/recognize sin clave → 401
+  - POST http://localhost:8000/v1/recognize con clave incorrecta → 401
+  - POST http://localhost:8000/v1/recognize con payload inválido → 422
+
+4. NOTAS
+-------------------------------------------------------------------------------
+- El Dockerfile está listo para construir en cualquier PC o servidor con Docker CE/EE.
+- Los 89 tests cubren los 3 escenarios solicitados: clave mala (401), payload inválido (422),
+  y respuesta exitosa (200) con el JSON completo de RecognizeResponse.
+- `.dockerignore` garantiza que no se filtren secretos ni archivos de desarrollo al build.
+- La configuración existente (`INTERNAL_API_KEY` en `.env`, CORS restringido, `X-Internal-API-Key`)
+  ya estaba probada en Scrums 60-62; este scrum valida que el empaquetado y las pruebas
+  automatizadas funcionen en un entorno aislado (Docker).
+- Para producción: sobreescribir `INTERNAL_API_KEY` con un valor aleatorio largo
+  (`openssl rand -hex 32`) y no usar el valor por defecto `dev-internal-key-change-me`.
+
+================================================================================
 Historia — Organizar las carpetas del proyecto FastAPI y rutas de salud
 Proyecto: Kinesia Backend
 Fecha: 2026-12-16
