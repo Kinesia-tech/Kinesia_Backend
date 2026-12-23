@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Argon2PasswordHasher } from './argon2-password-hasher.js';
 
-describe('Argon2PasswordHasher', () => {
+// argon2 is slow by design, more so on a busy machine.
+describe('Argon2PasswordHasher', { timeout: 30_000 }, () => {
   const hasher = new Argon2PasswordHasher();
 
   it('stores an argon2id hash that only matches the original password', async () => {
