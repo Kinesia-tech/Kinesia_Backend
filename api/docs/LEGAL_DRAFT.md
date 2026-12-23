@@ -63,5 +63,3 @@ La práctica "Imita el modelo" es **opcional**. Puedes completar los niveles y l
 - Puedes retirar este permiso cuando quieras en *Perfil → Privacidad*.
 
 Si el titular es menor de edad, acepta su representante legal o quien tenga su autorización.
-
-Botones: **Acepto usar la cámara** · **Ahora no**

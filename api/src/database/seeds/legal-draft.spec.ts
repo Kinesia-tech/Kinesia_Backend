@@ -26,7 +26,7 @@ describe('parseLegalDraft', () => {
       type: LegalDocumentType.Camera,
       title: 'Aviso de uso de la cámara',
     });
-    expect(camera?.body).toContain('Acepto usar la cámara');
+    expect(camera?.body).toContain('Perfil → Privacidad');
   });
 
   it('keeps blanks exactly as written', () => {
