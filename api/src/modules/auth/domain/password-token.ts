@@ -18,3 +18,19 @@ export type NewPasswordToken = Pick<
   PasswordToken,
   'userId' | 'purpose' | 'tokenHash' | 'expiresAt'
 >;
+
+const HOUR = 60 * 60 * 1000;
+export const PASSWORD_TOKEN_TTL_MS: Record<PasswordTokenPurpose, number> = {
+  [PasswordTokenPurpose.Reset]: HOUR,
+  [PasswordTokenPurpose.Activation]: 7 * 24 * HOUR,
+};
+
+export function isPasswordTokenUsable(
+  token: PasswordToken,
+  purpose: PasswordTokenPurpose,
+  now: Date,
+): boolean {
+  return (
+    token.purpose === purpose && token.usedAt === null && token.expiresAt > now
+  );
+}

@@ -6,12 +6,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../../../shared/presentation/access.decorators.js';
 import { ApiException } from '../../../shared/presentation/api-exception.js';
 import { ErrorResponseDto } from '../../../shared/presentation/error-response.dto.js';
 import { CheckHealthUseCase } from '../application/check-health.use-case.js';
 import { HealthResponseDto } from './health-response.dto.js';
 
 @ApiTags('health')
+@Public()
 @SkipThrottle()
 @Controller('health')
 export class HealthController {

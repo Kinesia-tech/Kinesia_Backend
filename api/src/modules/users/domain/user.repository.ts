@@ -8,4 +8,7 @@ export interface UserRepository {
   findById(id: string): Promise<User | null>;
   /** Ignores case. */
   findByEmail(email: string): Promise<User | null>;
+  /** Reads the user and makes other lockers wait until the transaction ends. */
+  lockById(id: string): Promise<User | null>;
+  updatePasswordHash(id: string, passwordHash: string): Promise<void>;
 }

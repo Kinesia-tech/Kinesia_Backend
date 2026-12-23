@@ -1,4 +1,4 @@
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { insertRow } from '../../../shared/infrastructure/insert-row.js';
 import type { TypeormUnitOfWork } from '../../../shared/infrastructure/typeorm-unit-of-work.js';
 import type { RefreshTokenRepository } from '../domain/refresh-token.repository.js';
@@ -20,5 +20,20 @@ export class TypeormRefreshTokenRepository implements RefreshTokenRepository {
   async findByTokenHash(tokenHash: string): Promise<RefreshToken | null> {
     const row = await this.rows.findOneBy({ tokenHash });
     return row && toRefreshToken(row);
+  }
+
+  async markRotated(id: string, at: Date): Promise<void> {
+    await this.rows.update({ id }, { rotatedAt: at });
+  }
+
+  async revokeFamily(familyId: string, at: Date): Promise<void> {
+    await this.rows.update(
+      { familyId, revokedAt: IsNull() },
+      { revokedAt: at },
+    );
+  }
+
+  async revokeAllOfUser(userId: string, at: Date): Promise<void> {
+    await this.rows.update({ userId, revokedAt: IsNull() }, { revokedAt: at });
   }
 }

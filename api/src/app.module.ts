@@ -10,6 +10,7 @@ import {
 import { buildDatabaseOptions } from './database/database-options.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { AuthGuard } from './modules/auth/presentation/auth.guard.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { LegalModule } from './modules/legal/legal.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -43,6 +44,10 @@ export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
     LegalModule,
     AuditModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  // In this order: repeated attempts are stopped before touching the database.
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useExisting: AuthGuard },
+  ],
 })
 export class AppModule {}

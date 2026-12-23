@@ -55,4 +55,17 @@ export class TypeormUserRepository implements UserRepository {
     const row = await this.rows.findOneBy({ email: normalizeEmail(email) });
     return row && toUser(row);
   }
+
+  async lockById(id: string): Promise<User | null> {
+    const row = await this.rows.findOne({
+      where: { id },
+      // Does not block inserts that only reference the user.
+      lock: { mode: 'for_no_key_update' },
+    });
+    return row && toUser(row);
+  }
+
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.rows.update({ id }, { passwordHash });
+  }
 }

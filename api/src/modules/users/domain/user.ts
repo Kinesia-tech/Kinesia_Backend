@@ -1,3 +1,5 @@
+import { DomainError } from '../../../shared/domain/domain-error.js';
+
 export enum PlatformRole {
   Admin = 'ADMIN',
   User = 'USER',
@@ -45,10 +47,9 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export class EmailTakenError extends Error {
+export class EmailTakenError extends DomainError {
   constructor() {
-    // The address is left out: errors end up in logs.
-    super('Email already in use');
-    this.name = 'EmailTakenError';
+    // The address is left out: errors can end up in logs.
+    super('conflict', 'EMAIL_TAKEN', 'Este correo ya está registrado.');
   }
 }

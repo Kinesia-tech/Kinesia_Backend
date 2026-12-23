@@ -1,4 +1,4 @@
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { insertRow } from '../../../shared/infrastructure/insert-row.js';
 import type { TypeormUnitOfWork } from '../../../shared/infrastructure/typeorm-unit-of-work.js';
 import type { PasswordTokenRepository } from '../domain/password-token.repository.js';
@@ -23,5 +23,9 @@ export class TypeormPasswordTokenRepository implements PasswordTokenRepository {
   async findByTokenHash(tokenHash: string): Promise<PasswordToken | null> {
     const row = await this.rows.findOneBy({ tokenHash });
     return row && toPasswordToken(row);
+  }
+
+  async useAllOfUser(userId: string, at: Date): Promise<void> {
+    await this.rows.update({ userId, usedAt: IsNull() }, { usedAt: at });
   }
 }
