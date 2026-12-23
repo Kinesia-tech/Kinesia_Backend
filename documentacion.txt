@@ -1,0 +1,821 @@
+================================================================================
+HU-04 — Servicio base FastAPI para recibir puntos de la mano y predecir señas
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA
+Nota: los archivos de esta HU fueron MOVIDOS después por la historia de
+      "Organizar las carpetas del proyecto FastAPI y rutas de salud"
+      (última sección de este documento). Rutas y comportamiento sin cambios.
+      Suite completa actual: 33 tests OK, ruff lint + format OK, cobertura 99%.
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Como Desarrollador de IA, quiero crear el servicio base en FastAPI que reciba los
+puntos de la mano desde el navegador y los prepare para predecir señas rápido y
+de forma segura.
+
+2. QUÉ SE HIZO (archivos creados / modificados)
+--------------------------------------------------------------------------------
+
+NUEVOS (ubicación actual tras la reorganización de carpetas):
+  app/core/config.py
+      - Clase `Settings` (pydantic-settings) con la configuración desde entorno/.env.
+      - Nueva variable `INTERNAL_API_KEY` (clave secreta interna) y `PREDICTOR`
+        (selector del predictor: "stub" | "model").
+      - Clave por defecto solo para desarrollo local; en producción se debe
+        definir SIEMPRE la variable de entorno (ver punto 5).
+
+  app/schemas/recognize.py
+      - `Point3D`: un punto (x, y, z) de la mano. Admite solo campos extra.
+      - `RecognizeRequest`: cuerpo del POST /v1/recognize.
+          · `expected_sign` (obligatorio, 1-100 caracteres)
+          · `points`: EXACTAMENTE 21 puntos (min_length=21, max_length=21)
+      - `RecognizeResponse`: `predicted_sign`, `confidence` (0..1),
+        `is_match` (bool) y `elapsed_ms` (>= 0).
+      - Constante `HAND_POINTS_COUNT = 21` (número de puntos de MediaPipe Hands).
+
+  app/ml/predictor.py
+      - `Predictor` (Protocol): contrato que consume la capa HTTP. Permite
+        enchufar el modelo real de ML más tarde SIN tocar el endpoint.
+      - `StubPredictor`: implementación base determinista (misma mano ->
+        misma predicción). Usa sha256 sobre la geometría para elegir una seña
+        del catálogo `SIGN_CATALOG` y una confianza en [0.30, 0.60].
+        NO es un clasificador real: es un marcador de posición para desarrollar
+        y probar el flujo end-to-end antes de tener modelo entrenado.
+      - `ModelPredictor`: reservado para el modelo real. Devuelve
+        ("desconocido", 0.0) mientras no se haya cargado el artefacto; `load()`
+        lanza FileNotFoundError (pendiente en HU siguientes).
+      - `get_predictor(name)`: fábrica según la configuración.
+      - `normalize_sign()`: normaliza mayúsculas/espacios para comparar señas.
+
+  tests/test_recognize.py   (14 tests — cubren los 2 escenarios de la HU)
+  tests/test_predictor.py   (8 tests — unidad del predictor)
+
+MODIFICADOS:
+  app/main.py
+      - Nuevo endpoint `POST /v1/recognize`.
+      - Nueva dependencia `verify_internal_key`: valida la cabecera
+        `X-Internal-API-Key` con `secrets.compare_digest` (comparación en tiempo
+        constante) y devuelve 401 si falta o es incorrecta.
+      - Configuración unificada vía `get_settings()` (antes se leía el entorno
+        directamente en main.py).
+
+  .env.example
+      - Documenta INTERNAL_API_KEY y PREDICTOR.
+
+3. API RESULTANTE
+--------------------------------------------------------------------------------
+
+POST /v1/recognize
+Cabecera requerida:
+    X-Internal-API-Key: <clave secreta interna>
+
+Cuerpo (JSON):
+    {
+      "expected_sign": "hola",
+      "points": [ {"x": 0.12, "y": 0.45, "z": -0.01}, ... ]   // 21 objetos
+    }
+
+Respuesta 200 OK:
+    {
+      "predicted_sign": "agua",
+      "confidence": 0.575,
+      "is_match": false,
+      "elapsed_ms": 0.045
+    }
+
+Errores:
+    401  Clave interna ausente o incorrecta  {"detail": "Clave interna inválida o ausente."}
+    422  Datos incompletos/mal formados      {"detail": [ ...errores de validación... ]}
+         (menos de 21 puntos, más de 21, points ausente, expected_sign ausente,
+          coordenada no numérica, cuerpo vacío, etc.)
+
+Otros endpoints existentes: GET /  y  GET /health  (sin cambios).
+Docs interactivas: GET /docs  (Swagger UI).
+
+Ejemplo con curl:
+    curl -X POST http://localhost:8000/v1/recognize \
+      -H "Content-Type: application/json" \
+      -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
+      -d '{"expected_sign":"hola","points":[{"x":0,"y":0,"z":0}, ...21...]}'
+
+4. VERIFICACIÓN CONTRA LOS CRITERIOS DE ACEPTACIÓN
+--------------------------------------------------------------------------------
+
+Escenario 1 — Respuesta clara al enviar puntos de la mano
+  ✓ POST /v1/recognize con clave interna válida + seña esperada + 21 puntos
+    responde 200 OK en JSON con: seña predicha (predicted_sign), nivel de
+    confianza de 0 a 1 (confidence), si acertó (is_match) y el tiempo que tardó
+    (elapsed_ms).
+  Tests: test_recognize_returns_prediction_with_confidence_and_timing
+         test_recognize_is_deterministic_for_the_same_points
+         test_recognize_is_match_true_when_signs_differ (is_match True/False)
+
+Escenario 2 — Rechazo limpio de peticiones malas o sin permiso
+  ✓ Sin cabecera X-Internal-API-Key o con clave incorrecta -> 401.
+  ✓ Menos de 21 puntos (y otros datos incompletos/mal formados) -> 422.
+  ✓ El servicio no se cae: ninguna petición inválida devuelve 5xx
+    (test_rejections_never_return_500).
+  ✓ No se guardan datos personales: no hay base de datos, ni archivo, ni log
+    con los puntos ni con la clave; la petición se procesa en memoria y se
+    descarta. La respuesta de error no revela la clave esperada
+    (test_rejected_requests_do_not_leak_the_expected_key).
+  Tests: test_missing_internal_key_is_rejected_with_401
+         test_wrong_internal_key_is_rejected_with_401
+         test_fewer_than_21_points_is_rejected_with_422
+         test_more_than_21_points_is_rejected_with_422
+         test_missing_points / test_missing_expected_sign / test_invalid_coordinate
+         test_empty_body / test_request_without_body (todos 422)
+         test_rejections_never_return_500
+
+Prueba manual con servidor real (uvicorn, no solo TestClient):
+    sin clave .................. 401
+    clave correcta + 21 puntos . 200 {"predicted_sign":"agua","confidence":0.575,
+                                      "is_match":false,"elapsed_ms":0.045}
+    menos de 21 puntos ......... 422
+    clave incorrecta ........... 401
+
+5. SEGURIDAD Y PRIVACIDAD
+--------------------------------------------------------------------------------
+- La clave viaja SOLO en la cabecera `X-Internal-API-Key` (no se serializa en el
+  cuerpo ni se imprime en logs).
+- Comparación con `secrets.compare_digest` (evita ataques de timing).
+- Los errores son genéricos: nunca devuelven ni registran la clave.
+- Sin persistencia: no hay DB, ni archivos, ni logging de puntos/coordenadas.
+  No se envía nada a terceros.
+- Configuración centralizada en `app/core/config.py`; en producción se debe
+  sobreescribir INTERNAL_API_KEY (p. ej. `openssl rand -hex 32`) y no usar el
+  valor por defecto de desarrollo.
+
+6. CÓMO EJECUTARLO Y PROBARLO
+--------------------------------------------------------------------------------
+    python -m venv .venv
+    source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+    pip install -r requirements-dev.txt
+    cp .env.example .env             # y edita INTERNAL_API_KEY
+    uvicorn app.main:app --reload
+
+Comandos de calidad (los mismos que usa CI en GitHub Actions):
+    ruff check .                     # Linter        -> All checks passed!
+    ruff format --check .            # Formato       -> todos los archivos formateados
+    pytest --cov=app --cov-report=term-missing   -> 33 passed, cobertura 99%
+
+7. DECISIONES Y NOTAS PARA LAS SIGUIENTES HU
+--------------------------------------------------------------------------------
+- La clave secreta se validó por HEADER (decisión del equipo) en lugar de en
+  el cuerpo JSON.
+- El predictor es conectable: cuando el modelo de ML esté entrenado, basta con
+  implementar `ModelPredictor.load()/predict()` y cambiar `PREDICTOR=model`
+  en el entorno; el endpoint y los tests no cambian.
+- El catálogo de señas (`SIGN_CATALOG` en app/ml/predictor.py) se ampliará con
+  el dataset real.
+- El stub NO debe usarse para métricas de precisión: solo para integración.
+
+
+================================================================================
+Scrum 63 — Crear el `Dockerfile` de FastAPI y pruebas automáticas con `pytest`
+Proyecto: Kinesia Backend
+Fecha: 2026-12-17
+Estado: CUMPLIDA (89/89 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+-------------------------------------------------------------------------------
+Armar un Dockerfile liviano de Python para correr FastAPI igual en cualquier PC
+y servidor, más pruebas en pytest para clave mala, payload inválido y respuesta
+exitosa.
+
+2. QUÉ SE HIZO (archivos verificados / estado actual)
+-------------------------------------------------------------------------------
+
+Dockerfile (giá existente, verificado):
+  - Base image: `python:3.12-slim` — imagen mínima, ~120 MB
+  - USER appuser (no-root) para seguridad
+  - `COPY requirements.txt && pip install --no-cache-dir`
+  - `COPY app ./app` con WORKDIR /app
+  - `EXPOSE 8000` y `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`
+  - `.dockerignore` excluye `.venv`, `tests`, `.env`, `__pycache__`, `*.pyc`, etc.
+
+Tests `pytest` — 3 escenarios cubiertos (89 tests totales):
+  - Clave mala (401): 5 tests
+    · `test_recognize_without_header_returns_401_unauthorized`
+    · `test_recognize_with_wrong_key_returns_401_unauthorized`
+    · `test_recognize_with_empty_key_returns_401`
+    · `test_recognize_with_valid_key_returns_200`
+    · `test_legacy_header_name_is_not_accepted`
+  - Payload inválido (422): 13 tests
+    · `test_missing_internal_key_is_rejected_with_401`
+    · `test_wrong_internal_key_is_rejected_with_401`
+    · `test_rejected_requests_do_not_leak_the_expected_key`
+    · `test_missing_target_sign_returns_422_and_names_the_field`
+    · `test_missing_hands_returns_422_and_names_the_field`
+    · `test_empty_body_returns_422_listing_missing_fields`
+    · `test_request_without_body_is_rejected_with_422`
+    · `test_fewer_than_21_points_is_rejected_with_422`
+    · `test_more_than_21_points_is_rejected_with_422`
+    · `test_second_hand_with_wrong_point_count_is_rejected_with_422`
+    · `test_empty_hands_list_is_rejected_with_422`
+    · `test_more_than_two_hands_is_rejected_with_422`
+    · `test_invalid_input_type_is_rejected_with_422`
+    · `test_invalid_coordinate_is_rejected_with_422`
+    · `test_rejections_never_return_500`
+  - Respuesta exitosa (200): 22+ tests
+    · `test_recognize_returns_the_documented_response_fields`
+    · `test_recognize_accepts_a_fixed_photo` / `_sequence_of_frames`
+    · `test_recognize_accepts_one_or_two_hands`
+    · `test_recognize_is_deterministic_for_the_same_points`
+    · `test_is_match_true_and_feedback_ok_when_target_equals_prediction`
+    · `test_is_match_false_and_feedback_no_match_when_target_differs`
+    · `test_target_sign_is_compared_as_slug`
+    · `test_feedback_unknown_sign_when_no_model_is_loaded`
+    · `test_recognize_returns_200_and_the_full_json_for_21_test_points`
+    · `test_the_same_hand_gives_the_same_answer_wherever_it_is_on_screen`
+    · `test_the_same_hand_gives_the_same_answer_when_it_is_farther_away`
+    · `test_degenerate_hand_returns_422_instead_of_500`
+    · + tests de CORS, config, health, routes (total 89)
+
+Resultados de calidad:
+  - `pytest --cov=app` → 89 passed, 0 failed, cobertura 99%
+  - `ruff check .` → All checks passed!
+  - `ruff format --check .` → todos los archivos formateados
+
+3. VERIFICACIÓN
+-------------------------------------------------------------------------------
+
+Comandos ejecutados:
+
+  # 1. Probar todo verde (pytest)
+  cd /home/cohorte5/Kinesia_Backend && python -m pytest tests/ --tb=short -q
+  → 89 passed, 0 failed
+
+  # 2. Construir imagen Docker (daemon disponible)
+  docker build -t kinesia-api .
+
+  # 3. Levantar contenedor
+  docker run -d -p 8000:8000 --name kinesia-running kinesia-api
+
+Comprobación manual (cuando el contenedor está corriendo):
+  - GET http://localhost:8000/health → 200 {"status":"ok"} (sin clave)
+  - POST http://localhost:8000/v1/recognize con clave correcta + 21 puntos → 200
+    {"predicted_slug":"...","confidence":0.xx,"is_match":true/false,
+     "feedback_code":"ok"|"low_confidence"|"unknown_sign"|"no_match","latency_ms":0.xxx}
+  - POST http://localhost:8000/v1/recognize sin clave → 401
+  - POST http://localhost:8000/v1/recognize con clave incorrecta → 401
+  - POST http://localhost:8000/v1/recognize con payload inválido → 422
+
+4. NOTAS
+-------------------------------------------------------------------------------
+- El Dockerfile está listo para construir en cualquier PC o servidor con Docker CE/EE.
+- Los 89 tests cubren los 3 escenarios solicitados: clave mala (401), payload inválido (422),
+  y respuesta exitosa (200) con el JSON completo de RecognizeResponse.
+- `.dockerignore` garantiza que no se filtren secretos ni archivos de desarrollo al build.
+- La configuración existente (`INTERNAL_API_KEY` en `.env`, CORS restringido, `X-Internal-API-Key`)
+  ya estaba probada en Scrums 60-62; este scrum valida que el empaquetado y las pruebas
+  automatizadas funcionen en un entorno aislado (Docker).
+- Para producción: sobreescribir `INTERNAL_API_KEY` con un valor aleatorio largo
+  (`openssl rand -hex 32`) y no usar el valor por defecto `dev-internal-key-change-me`.
+
+================================================================================
+Historia — Organizar las carpetas del proyecto FastAPI y rutas de salud
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (33/33 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Crear la estructura app/{api/v1,core,ml,schemas}, cargar variables desde .env y
+crear GET /health (responde {"status":"ok"}) para saber si el servidor está vivo.
+Verificación pedida: correr `uvicorn app.main:app --reload` y abrir
+http://localhost:8000/docs para probar /health.
+
+2. ESTRUCTURA FINAL DEL PROYECTO
+--------------------------------------------------------------------------------
+Kinesia_Backend/
+├── app/
+│   ├── main.py                  # Punto de entrada: instancia FastAPI, CORS y
+│   │                            # registro de routers (único lugar que arma la app)
+│   ├── api/                     # Capa HTTP (rutas)
+│   │   └── v1/
+│   │       ├── __init__.py      # api_router = health + recognize (versión v1)
+│   │       ├── health.py        # GET  /health   y  /v1/health
+│   │       └── recognize.py     # POST /v1/recognize
+│   ├── core/                    # Configuración y seguridad transversales
+│   │   ├── config.py            # Settings (pydantic-settings) + get_settings()
+│   │   └── security.py          # verify_internal_key + dependencia InternalKeyDep
+│   ├── ml/                      # Capa de machine learning
+│   │   └── predictor.py         # Predictor (Protocol), StubPredictor, ModelPredictor
+│   └── schemas/                 # Modelos de datos Pydantic
+│       ├── recognize.py         # Point3D, RecognizeRequest, RecognizeResponse
+│       └── health.py            # HealthResponse
+├── tests/
+│   ├── test_main.py             # rutas, /health y /docs
+│   ├── test_config.py           # carga de variables desde .env
+│   ├── test_recognize.py        # HU-04 (endpoint de reconocimiento)
+│   └── test_predictor.py        # unidad del predictor
+├── .env.example                 # plantilla de variables de entorno
+├── documentacion.txt            # este documento
+├── Dockerfile / .github/        # CI/CD (sin cambios)
+
+Regla de dependencias (sin cíclos):  main -> api/v1 -> core, ml, schemas
+                                     ml -> schemas
+                                     core -> (solo librerías externas)
+
+3. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+- MOVIDOS (mismo código, nueva ruta; se actualizaron todos los imports):
+    app/config.py       -> app/core/config.py
+    app/predictor.py    -> app/ml/predictor.py
+    app/schemas.py      -> app/schemas/recognize.py  (+ app/schemas/health.py)
+    verify_internal_key -> app/core/security.py (ahora vive en core, no en main)
+
+- NUEVOS:
+    app/api/__init__.py, app/api/v1/__init__.py
+        api_router que agrega los routers de health y recognize.
+    app/api/v1/health.py
+        GET /health -> HealthResponse {"status": "ok"}   (sin autenticación)
+    app/schemas/health.py
+        Modelo `HealthResponse` para documentarlo en OpenAPI.
+    app/schemas/__init__.py
+        Re-exporta los modelos (`from app.schemas import RecognizeRequest`).
+    tests/test_config.py   (5 tests de carga de .env)
+    tests/test_main.py     ampliado (rutas, /health, /docs)
+
+- CARGA DE VARIABLES DESDE .env:
+    `app/core/config.py` usa pydantic-settings con `env_file=".env"` y
+    `env_file_encoding="utf-8"`. Prioridad: variable de entorno real > .env > valor
+    por defecto. Para usarlo: `cp .env.example .env` y editar los valores.
+
+- RUTAS RESULTANTES:
+    GET  /                -> {"message": "Welcome to <APP_NAME>"}
+    GET  /health          -> {"status": "ok"}      <-- health check principal
+    GET  /v1/health       -> {"status": "ok"}      (misma ruta bajo /v1)
+    POST /v1/recognize    -> predicción de la seña (requiere X-Internal-API-Key)
+    GET  /docs            -> Swagger UI
+    GET  /openapi.json    -> esquema OpenAPI
+
+4. VERIFICACIÓN (lo que pide la historia)
+--------------------------------------------------------------------------------
+Se corrió exactamente lo indicado:
+
+    uvicorn app.main:app --reload      (puerto 8000)
+
+y se comprobó en el navegador/curl:
+
+    GET http://localhost:8000/docs ............ 200 (Swagger UI carga)
+    GET http://localhost:8000/health .......... 200 {"status":"ok"}
+    GET http://localhost:8000/v1/health ....... 200 {"status":"ok"}
+
+Comprobación de que el .env se carga (copiando .env.example a .env con
+APP_NAME="Kinesia API desde .env" e INTERNAL_API_KEY=smoke-key-123):
+
+    GET /            -> {"message":"Welcome to Kinesia API desde .env"}   200
+    POST /v1/recognize con X-Internal-API-Key: smoke-key-123 -> 200 (clave leída del .env)
+    POST /v1/recognize sin clave -> 401
+
+Tests automatizados nuevos/asociados:
+    test_health_check_returns_status_ok            (responde exactamente {"status":"ok"})
+    test_health_check_is_available_under_v1_too
+    test_docs_are_available_for_manual_testing     (/docs y /openapi.json -> 200)
+    test_expected_routes_are_registered            (/, /health, /v1/health, /v1/recognize)
+    test_openapi_documents_the_v1_endpoints
+    test_settings_load_values_from_dotenv_file     (lee APP_NAME/INTERNAL_API_KEY del .env)
+    test_real_environment_overrides_dotenv_file    (entorno > .env)
+    test_settings_have_defaults_without_env_file / cors / is_production
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 20 files already formatted
+    pytest --cov=app      -> 33 passed, cobertura 99%
+
+5. NOTAS
+--------------------------------------------------------------------------------
+- El Dockerfile copia `app ./app`, por lo que las subcarpetas nuevas entran en la
+  imagen sin cambios en el build.
+- Los imports antiguos dejaron de existir: usar siempre las rutas nuevas
+  (`app.core.config`, `app.ml.predictor`, `app.schemas.recognize`).
+- `GET /health` queda sin clave interna a propósito: es un sondeo de vida para el
+  load balancer / monitoreo y no expone datos.
+
+
+================================================================================
+HU-59 — Definir los formatos JSON de entrada y salida con Pydantic
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (56/56 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Definir las clases `HandLandmark(x, y, z)`, `RecognizeRequest` (recibe la seña
+objetivo, si es foto fija o secuencia de frames, y los 21 puntos por mano) y
+`RecognizeResponse` (predicted_slug, confidence, is_match, feedback_code,
+latency_ms).
+Verificación pedida: enviar desde /docs un JSON incompleto y ver que FastAPI
+responde 422 explicando qué campo faltó.
+
+2. CLASES DEFINIDAS (app/schemas/recognize.py)
+--------------------------------------------------------------------------------
+
+HandLandmark            -> { "x": float, "y": float, "z": float }
+    Extra fields prohibidos (extra="forbid").
+
+RecognizeRequest        -> cuerpo de POST /v1/recognize
+    target_sign   string 1..100     OBLIGATORIO   seña objetivo
+    input_type    "photo"|"sequence OPCIONAL      por defecto "photo"
+    hands         HandLandmark[][]  OBLIGATORIO   1 a 2 manos (MAX_HANDS=2)
+                                                 cada mano con EXACTAMENTE 21 puntos
+    + validador model_validator: si una mano no tiene 21 puntos, el error indica
+      cuál ("hands[0] debe tener exactamente 21 puntos, tiene 15.").
+
+RecognizeResponse       -> salida de POST /v1/recognize
+    predicted_slug string             slug de la seña predicha ("por-favor")
+    confidence     float 0..1         nivel de confianza
+    is_match       bool               ¿coincide con target_sign?
+    feedback_code  "ok" | "low_confidence" | "unknown_sign" | "no_match"
+    latency_ms     float >= 0         tiempo de predicción en milisegundos
+
+Tipos exportados desde app/schemas: HandLandmark, RecognizeRequest,
+RecognizeResponse, InputType, FeedbackCode, HAND_POINTS_COUNT, MAX_HANDS.
+
+Lógica de feedback_code (app/ml/predictor.py :: resolve_feedback_code):
+    1. slug == "desconocido"            -> unknown_sign   (sin modelo cargado)
+    2. is_match == False                 -> no_match
+    3. confidence < 0.5 (umbral)         -> low_confidence
+    4. en otro caso                      -> ok
+
+Normalización de la seña objetivo (app/ml/predictor.py :: to_slug):
+    "Por Favor" / "por favor" / "POR FAVOR" -> "por-favor", sin acentos ni
+    mayúsculas, de modo que target_sign y predicted_slug siempre se comparan
+    en el mismo formato.
+
+3. CAMBIOS RESPECTO A HU-04 (contrato roto para el frontend)
+--------------------------------------------------------------------------------
+    antes (HU-04)              ahora (HU-59)
+    ---------------------------------------------------------------
+    expected_sign       ->     target_sign
+    (no existía)        ->     input_type ("photo" | "sequence")
+    points[21]          ->     hands: [[21 puntos], [21 puntos]]
+    Point3D             ->     HandLandmark
+    predicted_sign      ->     predicted_slug
+    (no existía)        ->     feedback_code
+    elapsed_ms          ->     latency_ms
+    normalize_sign()    ->     to_slug()
+
+4. VERIFICACIÓN (lo que pide la historia: JSON incompleto desde /docs)
+--------------------------------------------------------------------------------
+Se corrió `uvicorn app.main:app --reload` y se enviaron peticiones al endpoint
+(documentación interactiva en http://localhost:8000/docs):
+
+a) Cuerpo vacío {} -> HTTP 422 explicando QUÉ campo faltó:
+   {"detail":[
+     {"type":"missing","loc":["body","target_sign"],"msg":"Field required","input":{}},
+     {"type":"missing","loc":["body","hands"],"msg":"Field required","input":{}}
+   ]}
+
+b) Falta solo hands -> HTTP 422:
+   {"detail":[{"type":"missing","loc":["body","hands"],"msg":"Field required",
+               "input":{"target_sign":"hola"}}]}
+
+c) Mano con 15 puntos -> HTTP 422 con la mano exacta:
+   {"detail":[{"type":"value_error","loc":["body"],
+               "msg":"Value error, hands[0] debe tener exactamente 21 puntos, tiene 15."}]}
+
+d) input_type inválido ("video") -> HTTP 422 con loc ["body","input_type"].
+
+e) Petición válida -> HTTP 200:
+   {"predicted_slug":"agua","confidence":0.575,"is_match":false,
+    "feedback_code":"no_match","latency_ms":0.044}
+
+Tests automatizados (23 nuevos en esta HU; total 33 -> 56):
+    test_recognize_returns_the_documented_response_fields  (5 campos exactos)
+    test_recognize_accepts_a_fixed_photo / _sequence_of_frames / _one_or_two_hands
+    test_input_type_defaults_to_photo_when_absent
+    test_target_sign_is_compared_as_slug ("Por Favor" == "por-favor")
+    test_missing_target_sign_returns_422_and_names_the_field   (loc + msg)
+    test_missing_hands_returns_422_and_names_the_field
+    test_empty_body_returns_422_listing_missing_fields
+    test_fewer/more_than_21_points, test_second_hand_with_wrong_point_count
+    test_empty_hands_list, test_more_than_two_hands, test_invalid_input_type
+    test_invalid_coordinate, test_rejections_never_return_500
+    test_feedback_unknown_sign_when_no_model_is_loaded (PREDICTOR=model)
+    test_feedback_code_type_is_restricted_to_the_documented_values (enum OpenAPI)
+    test_openapi_exposes_the_pydantic_json_formats (HandLandmark/Request/Response)
+    test_to_slug_* (6 casos + idempotencia) y test_feedback_* (4 códigos)
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 20 files already formatted
+    pytest --cov=app      -> 56 passed, cobertura 99%
+
+5. NOTAS PARA EL FRONTEND
+--------------------------------------------------------------------------------
+- Enviar siempre la cabecera `X-Internal-API-Key`; sin ella -> 401.
+- `hands` debe traer 1 o 2 manos con 21 puntos cada una; cualquier otra cosa
+  -> 422 con `detail[].loc` indicando el campo exacto.
+- `input_type` es opcional ("photo" por defecto).
+- Leer `feedback_code` para la UI: ok (confiar), low_confidence (repetir
+  captura), no_match (seña distinta a la objetivo), unknown_sign (aún sin modelo).
+- Los formatos están documentados en /docs (Swagger) y en /openapi.json.
+
+
+================================================================================
+Scrum 60 — Proteger el servicio con una clave interna compartida con NestJS
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (73/73 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Agregar una verificación del header `X-Internal-API-Key` para que solo NestJS
+pueda llamarlo y configurar CORS restringido.
+Verificación pedida: llamar a /v1/recognize sin header o con clave incorrecta y
+comprobar que devuelve 401 Unauthorized.
+
+2. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+
+  app/core/security.py
+      - El header pasa a llamarse `X-Internal-API-Key` (constante
+        `INTERNAL_API_KEY_HEADER`); `X-Internal-Key` ya NO se acepta.
+      - `verify_internal_key()` sigue comparando con `secrets.compare_digest`
+        (tiempo constante) contra `INTERNAL_API_KEY`, la MISMA clave que
+        configura NestJS. Falta o clave mala -> 401 Unauthorized con
+        `{"detail":"Clave interna inválida o ausente."}`.
+
+  app/core/config.py
+      - Nuevas constantes de CORS restringido:
+            CORS_ALLOWED_METHODS = ["GET", "POST"]
+            CORS_ALLOWED_HEADERS = ["Content-Type", "X-Internal-API-Key"]
+      - Validador `cors_origins`: exige al menos un origen y PROHÍBE el comodín
+        "*". Si alguien escribe CORS_ORIGINS=* la app no arranca (falla rápido).
+
+  app/main.py
+      - CORSMiddleware ahora usa:
+            allow_origins   = orígenes de CORS_ORIGINS (nunca "*")
+            allow_methods   = ["GET", "POST"]
+            allow_headers   = ["Content-Type", "X-Internal-API-Key"]
+            allow_credentials = False   (sin cookies; la auth es por cabecera)
+
+  .env.example / README.md
+      - Documentan la cabecera nueva y las restricciones de CORS.
+
+  tests/test_security.py   (17 tests nuevos: auth + CORS + configuración)
+
+CAMBIO PARA EL FRONTEND/NestJS (rompe lo anterior):
+    antes: X-Internal-Key        ahora: X-Internal-API-Key
+    (la clave secreta INTERNAL_API_KEY no cambia)
+
+3. VERIFICACIÓN (lo que pide la historia, contra servidor real uvicorn)
+--------------------------------------------------------------------------------
+    curl -X POST http://localhost:8000/v1/recognize ...   (sin cabecera)
+        -> HTTP 401  {"detail":"Clave interna inválida o ausente."}
+
+    curl ... -H "X-Internal-API-Key: mala"                (clave incorrecta)
+        -> HTTP 401  {"detail":"Clave interna inválida o ausente."}
+
+    curl ... -H "X-Internal-Key: <clave válida>"          (nombre antiguo)
+        -> HTTP 401  (ya no se acepta)
+
+    curl ... -H "X-Internal-API-Key: <clave válida>"      (todo correcto)
+        -> HTTP 200  {"predicted_slug":"agua","confidence":0.575,
+                      "is_match":false,"feedback_code":"no_match",
+                      "latency_ms":0.044}
+
+CORS comprobado con cabecera Origin:
+    Origin: http://localhost:5173 (permitido)
+        -> 200 con  access-control-allow-origin: http://localhost:5173
+    Origin: https://evil.example (no permitido)
+        -> 200 SIN cabeceras CORS (el navegador lo bloquea)
+    Preflight OPTIONS con Access-Control-Request-Method: DELETE
+        -> HTTP 400 (solo GET y POST)
+    Preflight con header x-custom-header
+        -> HTTP 400 (solo Content-Type y X-Internal-API-Key)
+
+Tests automatizados (tests/test_security.py, 17):
+    test_recognize_without_header_returns_401_unauthorized
+    test_recognize_with_wrong_key_returns_401_unauthorized
+    test_recognize_with_empty_key_returns_401
+    test_recognize_with_valid_key_returns_200
+    test_legacy_header_name_is_not_accepted (X-Internal-Key -> 401)
+    test_auth_error_does_not_leak_the_shared_key
+    test_health_stays_open_without_the_key
+    test_cors_allows_the_configured_origin
+    test_cors_does_not_expose_unknown_origins
+    test_cors_does_not_allow_credentials
+    test_cors_preflight_allows_origin_method_and_api_key_header
+    test_cors_preflight_rejects_unknown_origin / _unsupported_methods / _headers
+    test_cors_configuration_is_restricted_by_default
+    test_settings_reject_wildcard_origin / _empty_origins
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 21 files already formatted
+    pytest --cov=app      -> 73 passed, cobertura 99%
+
+4. CÓMO LO USA NESTJS
+--------------------------------------------------------------------------------
+    - Misma variable INTERNAL_API_KEY en el .env de NestJS y de este backend.
+    - Enviarla en cada llamada:
+          headers: { "X-Internal-API-Key": process.env.INTERNAL_API_KEY }
+      (axios: `headers: {'X-Internal-API-Key': key}`; fetch: igual en headers).
+    - Desde el navegador solo funciona si el origen está en CORS_ORIGINS;
+      las llamadas server-to-server (NestJS -> FastAPI) no dependen de CORS,
+      pero SÍ llevan la cabecera X-Internal-API-Key.
+    - Nunca exponer la clave en el frontend ni en el repositorio: usar los
+      secrets de GitHub Actions y de AWS App Runner.
+
+5. NOTAS
+--------------------------------------------------------------------------------
+- `GET /health` sigue sin clave a propósito (sondeo de vida para el load
+  balancer / App Runner); no expone datos.
+- Si se necesita otro origen en producción, agregarlo a CORS_ORIGINS en el
+  entorno (p. ej. https://app.kinesia.com), nunca usar "*".
+- Cobertura de app/: 99% (solo queda sin cubrir la rama del modelo real
+  sin cargar en app/ml/predictor.py).
+
+
+================================================================================
+Scrum 61 — Centrar y ajustar el tamaño de los 21 puntos de la mano
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (85/85 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Restar la posición de la muñeca (punto 0) a todos los puntos y dividir por el
+tamaño de la mano (distancia muñeca–nudillo medio) para que el modelo reconozca
+la seña igual si el estudiante está cerca, lejos o a un lado de la cámara.
+Verificación pedida: correr una prueba en pytest moviendo los mismos puntos a
+otro lugar de la pantalla y confirmar que el resultado normalizado es idéntico.
+
+2. QUÉ SE HIZO (app/ml/normalization.py)
+--------------------------------------------------------------------------------
+Índices fijos de MediaPipe Hands:
+    WRIST_INDEX             = 0   (muñeca, centro de la mano)
+    MIDDLE_FINGER_MCP_INDEX = 9   (nudillo del dedo medio)
+
+    hand_size(hand)          -> distancia en el plano (x, y) entre el punto 0 y
+                                el punto 9: es la escala de referencia.
+    normalize_hand(hand)     -> devuelve 21 puntos NUEVOS:
+                                (punto - muñeca) / hand_size  en x, y y z.
+                                La mano de entrada no se modifica.
+    normalize_hands(hands)   -> aplica normalize_hand a cada mano (1 o 2).
+
+Por qué queda invariante:
+    - Traslación: al restar la muñeca, mover la mano a otro lugar de la pantalla
+      cambia todos los puntos por lo mismo y el resultado es el mismo.
+    - Escala: al dividir por la distancia muñeca–nudillo medio, la mano normalizada
+      mide siempre 1 unidad, igual si está cerca (grande) que si está lejos
+      (pequeña).
+    - z (profundidad) también se centra en la muñeca y se divide por el mismo
+      tamaño, para que quede en las mismas unidades que x e y. La escala se
+      mide en el plano de la imagen (x, y), que es donde MediaPipe localiza la
+      mano con precisión.
+
+Casos límite (lanzan ValueError, nunca devuelven NaN/inf):
+    - mano con distinto de 21 puntos  -> "Se esperaban 21 puntos ..."
+    - muñeca y nudillo medio en la misma posición (tamaño 0) -> "Tamaño de mano
+      nulo ...", para no dividir por cero.
+
+3. VERIFICACIÓN (lo que pide la historia: pytest con los puntos movidos)
+--------------------------------------------------------------------------------
+Tests nuevos en tests/test_normalization.py (12):
+
+    test_normalized_result_is_identical_when_the_hand_moves_on_screen
+        Misma mano de 21 puntos movida a (+0.33, -0.27, +0.05) en la pantalla
+        -> los 63 valores normalizados son idénticos (desviación máxima
+        3.3e-16, solo redondeo de coma flotante; tolerancia abs=1e-12).
+
+    test_moving_the_hand_keeps_the_normalized_points_exactly_equal
+        Misma prueba con coordenadas binarias exactas -> igualdad BIT A BIT
+        (==), sin tolerancia.
+
+    test_normalization_ignores_how_far_away_the_hand_is
+        Mano al doble de tamaño (cerca) y a la mitad (lejos) -> mismo vector.
+
+    test_normalize_places_the_wrist_at_the_origin
+        Después de normalizar, el punto 0 queda en (0, 0, 0).
+
+    test_normalize_scales_the_hand_to_one_unit_between_wrist_and_middle_mcp
+        La distancia muñeca -> nudillo medio normalizada vale 1.0.
+
+    test_hand_size_is_the_distance_from_wrist_to_middle_finger_mcp
+    test_normalize_keeps_the_21_points_and_does_not_touch_the_input
+        Conserva los 21 puntos, NO muta la entrada y devuelve objetos nuevos.
+
+    test_normalize_rejects_a_hand_without_21_points (0, 20 y 22 puntos)
+    test_normalize_rejects_a_degenerate_hand_with_zero_size
+    test_normalize_hands_applies_to_every_hand
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 23 files already formatted
+    pytest --cov=app      -> 85 passed, cobertura 99%
+
+4. NOTAS
+--------------------------------------------------------------------------------
+- `normalize_hand` todavía no se conecta al endpoint: será el preproceso de
+  entrada del modelo real (siguiente historia). El stub actual sigue recibiendo
+  los puntos crudos, por lo que no cambió ninguna respuesta de /v1/recognize.
+- Las utilidades quedan exportadas desde `app.ml.normalization`:
+  hand_size, normalize_hand, normalize_hands, WRIST_INDEX,
+  MIDDLE_FINGER_MCP_INDEX, MIN_HAND_SIZE.
+
+
+================================================================================
+Scrum 62 — Conectar POST /v1/recognize con la función de ajuste de puntos
+Proyecto: Kinesia Backend
+Fecha: 2026-12-16
+Estado: CUMPLIDA (89/89 tests OK, ruff lint + format OK, cobertura 99%)
+================================================================================
+
+1. OBJETIVO DE LA HISTORIA
+--------------------------------------------------------------------------------
+Conectar la ruta POST /v1/recognize pasando por la función de ajuste de puntos
+y devolviendo una respuesta válida provisional mientras se entrena el modelo
+real en Semana 2 (así Andrés y Luis pueden integrarlo ya).
+Verificación pedida: enviar 21 puntos de prueba desde Postman y recibir 200 OK
+con el JSON completo.
+
+2. QUÉ SE HIZO
+--------------------------------------------------------------------------------
+
+  app/api/v1/recognize.py
+      - Antes de predecir, la ruta pasa los puntos por la normalización de la
+        Scrum 61:
+              hands = normalize_hands(payload.hands)
+        El predictor (hoy el stub, en Semana 2 el modelo real) recibe SIEMPRE
+        los puntos centrados en la muñeca y escalados por el tamaño de la mano.
+      - Si el ajuste falla (mano degenerada: muñeca y nudillo en la misma
+        posición, tamaño 0) se responde HTTP 422 con el motivo en `detail`;
+        nunca 500.
+      - `latency_ms` sigue midiendo solo la predicción (como documenta el
+        esquema); el ajuste queda fuera del cronómetro.
+      - Docstring actualizado: el 422 también cubre problemas geométricos.
+
+  tests/test_security.py
+      - VALID_BODY traía 21 puntos idénticos (mano de tamaño 0), que ahora la
+        ruta rechaza con 422. Se cambiaron por 21 puntos distintos: esos tests
+        son de autenticación/CORS (HU-60) y el cuerpo solo debía ser válido.
+
+3. VERIFICACIÓN (lo que pide la historia: Postman -> 200 OK con el JSON completo)
+--------------------------------------------------------------------------------
+Se corrió `uvicorn app.main:app --port 8011` y se enviaron peticiones con curl
+(misma mecánica que Postman) usando 21 puntos estilo MediaPipe:
+
+    curl -X POST http://localhost:8011/v1/recognize \
+         -H "Content-Type: application/json" \
+         -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
+         --data-binary @p62_postman.json
+
+    -> HTTP 200
+       {"predicted_slug":"por-favor","confidence":0.451,"is_match":false,
+        "feedback_code":"no_match","latency_ms":0.045}
+
+La misma mano, pero movida a otro lugar de la pantalla (+0.30, -0.25):
+    -> HTTP 200  {"predicted_slug":"por-favor","confidence":0.451,
+                  "is_match":false,"feedback_code":"no_match","latency_ms":0.036}
+
+La misma mano a 0.4 de su tamaño (lejos de la cámara):
+    -> HTTP 200  {"predicted_slug":"por-favor","confidence":0.451,
+                  "is_match":false,"feedback_code":"no_match","latency_ms":0.020}
+
+(El slug y la confianza salen idénticos en los tres casos: la ruta sí pasa por
+normalize_hands; solo cambia la latencia.)
+
+Regresiones comprobadas contra el servidor:
+    sin cabecera X-Internal-API-Key              -> HTTP 401
+    21 puntos idénticos (mano degenerada)        -> HTTP 422
+        {"detail":"Tamaño de mano nulo: la muñeca y el nudillo del dedo medio
+         están en la misma posición, no se puede escalar."}
+    target_sign que coincide con la predicción   -> is_match true / feedback ok
+
+Tests nuevos (tests/test_recognize.py, 4):
+    test_recognize_returns_200_and_the_full_json_for_21_test_points
+        (21 puntos -> 200 con los 5 campos exactos de RecognizeResponse)
+    test_the_same_hand_gives_the_same_answer_wherever_it_is_on_screen
+        (misma mano movida -> mismo slug y confianza)
+    test_the_same_hand_gives_the_same_answer_when_it_is_farther_away
+        (misma mano a 0.4 -> mismo slug y confianza)
+    test_degenerate_hand_returns_422_instead_of_500
+    + la mano degenerada se agregó a test_rejections_never_return_500
+
+Resultado de la calidad:
+    ruff check .          -> All checks passed!
+    ruff format --check . -> 23 files already formatted
+    pytest --cov=app      -> 89 passed, cobertura 99%
+
+4. NOTAS PARA ANDRÉS Y LUIS (integración)
+--------------------------------------------------------------------------------
+- El contrato NO cambió: mismos campos de entrada (target_sign, input_type,
+  hands) y de salida (predicted_slug, confidence, is_match, feedback_code,
+  latency_ms) definidos en la HU-59.
+- Lo único nuevo del lado del backend: los puntos ya llegan ajustados al
+  modelo, así que el frontend puede mandar las coordenadas crudas de MediaPipe
+  tal cual (cerca, lejos o descentradas) sin preocuparse por normalizar.
+- Si la mano llega degenerada se responde 422 con el motivo en `detail`
+  (nunca 5xx); conviene mostrar ese mensaje tal cual.
