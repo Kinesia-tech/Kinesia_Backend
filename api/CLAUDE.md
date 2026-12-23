@@ -32,5 +32,7 @@ npm run build
 npm run migration:generate -- <Name>
 npm run migration:run
 npm run migration:revert
+npm run storage:check       # real bucket: ask the backend owner first
+npm run storage:cors        # real bucket: ask the backend owner first
 npm run seed                # admin and legal; one of them: npm run seed -- legal
 ```

@@ -545,6 +545,7 @@ Si el envío falla, la operación principal **no** se deshace: se registra el er
 | `COOKIE_SAME_SITE`, `COOKIE_SECURE` | Sección 6 |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Solo para el seed del administrador |
 | `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET_NAME`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Backblaze B2 |
+| `STORAGE_CORS_ACCESS_KEY_ID`, `STORAGE_CORS_SECRET_ACCESS_KEY` | Llave temporal, solo en la terminal para `npm run storage:cors`. Nunca en `.env` (DEC-57) |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` | `console`, `smtp` o `resend` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Si se usa `smtp` |
 | `RESEND_API_KEY` | Si se usa `resend` |

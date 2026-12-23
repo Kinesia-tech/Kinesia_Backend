@@ -68,6 +68,9 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `INVALID_OR_EXPIRED_LINK` | Ofrecer pedir otro enlace |
 | `TERMS_NOT_AVAILABLE` | "Registro disponible pronto" |
 | `ORIGIN_NOT_ALLOWED` | Error de configuración: avisar al encargado del backend |
+| `STORAGE_UNAVAILABLE` | "No pudimos guardar la imagen". Permitir reintentar |
+| `DOCUMENT_NOT_CURRENT` | Volver a pedir los documentos y mostrar la versión nueva |
+| `LAST_ADMINISTRATOR`, `OWN_ACCOUNT`, `ACCOUNT_DELETED` | Mensaje |
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
@@ -115,7 +118,7 @@ interface Me {
   email: string
   phone: string | null
   birthDate: string | null    // YYYY-MM-DD
-  avatarUrl: string | null    // temporal: no la guardes
+  avatarUrl: string | null    // vence en 15 minutos: no la guardes
   platformRole: PlatformRole
   memberships: Membership[]   // solo las activas
   cameraConsent: boolean
@@ -139,6 +142,26 @@ interface LegalDocument {
   title: string
   body: string                // Markdown
   publishedAt: string
+}
+
+interface Consent {
+  type: 'TERMS_AND_PRIVACY' | 'CAMERA'
+  version: string
+  acceptedAs: 'SELF' | 'LEGAL_GUARDIAN'
+  acceptedAt: string
+  revokedAt: string | null
+}
+
+interface AdminUser {
+  id: string
+  userCode: string
+  firstName: string
+  lastName: string | null
+  email: string
+  platformRole: PlatformRole
+  status: AccountStatus
+  createdAt: string
+  deletedAt: string | null
 }
 
 interface Content {
@@ -219,7 +242,7 @@ Todos los campos son obligatorios, salvo `guardianDeclaration`. Contraseña: de 
 
 `guardianDeclaration` es obligatorio y verdadero si la persona es menor de 18. Muestra la casilla según la fecha; el servidor lo vuelve a comprobar.
 
-`GET /auth/me` devuelve por ahora `memberships: []` y `avatarUrl: null`; se completan en las etapas 4 y 3.
+`GET /auth/me` devuelve por ahora `memberships: []`; se completa en la etapa 4.
 
 `/auth/forgot-password` tarda siempre unos 2 segundos: muestra un indicador de carga. `/auth/reset-password` y `/auth/activate` no inician sesión: lleva a la persona al login.
 
@@ -227,12 +250,22 @@ Login, recuperación y los dos enlaces permiten 5 intentos por minuto cada uno.
 
 Rutas del frontend que usarán los correos: `/reset-password?token=…` y `/activate?token=…`.
 
+**Perfil.** `PATCH /users/me` cambia solo los campos enviados. `phone` va con código de país (`+573001234567`); `null` borra el teléfono o la foto.
+
+**Foto**
+1. `POST /users/me/uploads` con `contentType` (`image/jpeg`, `image/png` o `image/webp`) y `sizeBytes` (máximo 2 MB).
+2. Antes de 5 minutos, `PUT` del archivo a `uploadUrl`, con el mismo `Content-Type` y **sin** `Authorization` ni cookies.
+3. `PATCH /users/me` con `avatarKey`. El servidor abre el archivo: si no es una imagen válida, responde `VALIDATION_ERROR` y lo borra; hay que subirlo de nuevo.
+
+**Contraseña.** `POST /users/me/password` cierra las demás sesiones y devuelve una nueva: reemplaza el `accessToken`. Si la contraseña actual es incorrecta responde `400` con `details` en `currentPassword`; al eliminar la cuenta, en `password`. Ambas rutas permiten 5 intentos por minuto.
+
 ### Legal
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
 | `GET /legal/documents/current` | 🌐 | → `LegalDocument[]`: el vigente de cada tipo |
-| `POST /legal/consents/camera` | 👤 | `{ documentId }` → `201` |
+| `GET /legal/consents` | 👤 | → `Consent[]`: el historial propio, del más reciente al más antiguo |
+| `POST /legal/consents/camera` | 👤 | `{ documentId }` → `201`. Solo el documento `CAMERA` vigente. Repetirlo no hace nada |
 | `DELETE /legal/consents/camera` | 👤 | → `204` |
 
 ### Aprendizaje
@@ -366,9 +399,9 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 | `POST /admin/institutions/:id/activation-link` | → `{ activationUrl }` |
 | `PATCH /admin/institutions/:id/status` | `{ status, reason? }` |
 | `DELETE /admin/institutions/:id` | → `204` |
-| `GET /admin/users?status&role&search&page` | → `Page` |
-| `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` |
-| `DELETE /admin/users/:id` | → `204` |
+| `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN` o `USER`; los roles de colegio llegan en la etapa 4. `search`: nombre, correo o código |
+| `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada |
+| `DELETE /admin/users/:id` | `{ reason? }` (cuerpo opcional) → `204` |
 | `GET`, `POST`, `PATCH /admin/categories` | `{ levelCode, name, description?, position }` |
 | `GET /admin/contents?status&level&page` | → incluye borradores |
 | `POST /admin/uploads` | `{ purpose: 'VIDEO' \| 'THUMBNAIL', contentType, sizeBytes }` → `{ uploadUrl, key }` |
