@@ -1,0 +1,231 @@
+# Etapas de construcción
+
+Construye en este orden. Cada etapa es una rama y un PR. Las reglas están en `INSTRUCTIONS.md` (se cita como **I§número**) y las tablas en `docs/DATA_MODEL.md`.
+
+| Etapa | Tema | Historias | Sprint de referencia | Modelo sugerido |
+|---|---|---|---|---|
+| 0 | Base del proyecto | HU-02 | 1 | Sonnet |
+| 1 | Base de datos de identidad | HU-01, HU-17 | 1 | Sonnet |
+| 2 | Autenticación y sesión | HU-02, HU-25 | 1 | Opus |
+| 3 | Perfil, archivos y cuentas | HU-07, HU-17, HU-26 | 2 | Sonnet |
+| 4 | Colegios y membresías | HU-07 | 2 | Opus |
+| 5 | Clases y solicitudes | HU-07, HU-27 | 2 | Opus |
+| 6 | Contenido y videos | HU-09, HU-29 | 2 | Sonnet |
+| 7 | Juegos, puntaje y desbloqueo | HU-13, HU-19, HU-30 | 3 | Opus |
+| 8 | Tareas de clase | HU-28 | 3 | Opus |
+| 9 | Reportes de progreso | HU-20 | 4 | Sonnet |
+| 10 | Reconocimiento por cámara | HU-13, HU-17 | 3 | Sonnet |
+| 11 | Endurecimiento, auditoría e integración | HU-31, HU-32 | 4 | Opus |
+| 12 | Publicación | HU-23 | 4 | Opus |
+
+Los sprints son una referencia para Jira: lo que manda es completar cada etapa con calidad.
+
+**Al cerrar cada etapa** se cumple la definición de terminado y se entrega el reporte (I§14). Las listas "Pruebas clave" son el mínimo, no el total.
+
+---
+
+## Etapa 0. Base del proyecto
+
+Rama: `feature/stage-00-api-foundation`
+
+**Tareas**
+1. Crear el proyecto NestJS ESM en `api/`, con `strict`, linter y Vitest.
+2. Validar variables de entorno al arrancar. Crear `.env.example`.
+3. Configurar prefijo, `ValidationPipe`, `helmet`, CORS, límite de intentos, Swagger y `GET /api/v1/health`.
+4. Crear el filtro global de errores con el formato de I§5, y la paginación común.
+5. Crear `docker-compose.yml` con PostgreSQL 16 y `data-source` con los comandos `migration:generate`, `migration:run` y `migration:revert`.
+6. Crear `.github/workflows/api-ci.yml`: lint, tipos, pruebas con PostgreSQL y build. Se activa en todo PR y push que toque `api/**`.
+7. Copiar los documentos a `api/` y crear `api/CLAUDE.md`, que remita a `INSTRUCTIONS.md`, `STAGES.md` y `docs/DECISIONS.md`.
+8. Configurar la verificación de fronteras entre capas.
+
+**Pruebas clave:** el servidor no arranca si falta una variable; un campo desconocido da 400 con el formato correcto; un servicio inyectado funciona en Vitest; `health` comprueba la base.
+
+---
+
+## Etapa 1. Base de datos de identidad
+
+Rama: `feature/stage-01-identity-schema`
+
+**Tareas**
+1. Migración con `users`, `refresh_tokens`, `password_tokens`, `legal_documents`, `legal_consents` y `audit_logs`.
+2. Entidades, mappers y repositorios.
+3. Generador de códigos `KIN-`, `INS-` y `CLS-`.
+4. Seeds `admin` y `legal`, este último a partir de `docs/LEGAL_DRAFT.md`.
+5. Servicio de auditoría reutilizable.
+
+**Pruebas clave:** correo repetido con distinta mayúscula se rechaza; el seed corre dos veces sin duplicar; 1.000 códigos sin caracteres ambiguos; la migración se revierte limpia.
+
+---
+
+## Etapa 2. Autenticación y sesión
+
+Rama: `feature/stage-02-auth`
+
+**Tareas** (I§6)
+1. Registro de estudiantes con fecha de nacimiento, términos y declaración de representante legal.
+2. Login, refresh rotativo con detección de reutilización, logout y logout de todas las sesiones.
+3. Guards de autenticación, estado de cuenta y `platform_role`.
+4. Puerto `EmailSender` con los adaptadores `console`, `smtp` y `resend`.
+5. Recuperación de contraseña y activación de cuenta por enlace.
+6. `GET /auth/me` y consulta pública de documentos legales.
+
+**Pruebas clave:** menor sin declaración da 400; cumple 18 justo hoy; reutilizar un refresh revoca la familia; dos pestañas a la vez no cierran la sesión; suspendido con token vigente da 403; recuperar con un correo inexistente responde igual; un enlace usado o vencido falla; cambiar la contraseña cierra las sesiones.
+
+---
+
+## Etapa 3. Perfil, archivos y cuentas
+
+Rama: `feature/stage-03-profiles-and-accounts`
+
+**Tareas**
+1. Puerto de almacenamiento y adaptador de Backblaze (I§9).
+2. Editar nombre, apellido, teléfono y foto. Cambiar contraseña.
+3. Eliminar la cuenta propia (I§6).
+4. Consultar, dar y revocar consentimientos.
+5. Administrador: listar, filtrar, suspender, banear, reactivar y eliminar cuentas.
+
+**Pruebas clave:** `key` de otra persona se rechaza; archivo de tipo o tamaño incorrecto se rechaza y se borra; el último administrador no puede eliminarse; un administrador no puede banearse; un baneo corta el acceso de inmediato.
+
+---
+
+## Etapa 4. Colegios y membresías
+
+Rama: `feature/stage-04-institutions`
+
+**Tareas** (I§7, I§8)
+1. Migración de `institutions` e `institution_memberships`.
+2. Administrador: crear colegio con su cuenta y `activationUrl`, listar, editar, suspender, reactivar, eliminar y regenerar el enlace mientras no se haya activado.
+3. Guard de membresía por colegio y rol. Suspensión del colegio.
+4. Nombrar y retirar profesores por código `KIN-`.
+5. Colegio: ver su información, cambiar su logo y listar sus miembros.
+
+Si el correo del colegio ya tiene cuenta, se le agrega la membresía y no se crea otra persona ni un enlace.
+
+**Pruebas clave:** persona con roles distintos en dos colegios; suspender el colegio A no afecta el B ni el espacio personal; el colegio A no ve al B; nombrar profesor a un estudiante activo da 409.
+
+---
+
+## Etapa 5. Clases y solicitudes
+
+Rama: `feature/stage-05-classrooms`
+
+**Tareas** (I§8)
+1. Migración de `classrooms`, `classroom_teachers`, `classroom_enrollments` y `classroom_requests`.
+2. Crear, editar y archivar clases.
+3. Asignar y retirar profesores de una clase.
+4. Solicitar ingreso y salida; cancelar, aprobar y rechazar.
+5. Retirar estudiantes. Terminar la membresía al salir de la última clase.
+6. Al retirar a un profesor del colegio, quitarlo de sus clases.
+7. Completar los efectos de eliminar una cuenta: membresías, clases y solicitudes.
+
+**Pruebas clave:** aprobar dos veces a la vez crea una sola inscripción; un profesor no aprueba en clases ajenas; un profesor no puede cambiar profesores; salir de una de dos clases conserva la membresía; volver a una clase reactiva la misma inscripción; código de clase archivada o de colegio suspendido se rechaza.
+
+---
+
+## Etapa 6. Contenido y videos
+
+Rama: `feature/stage-06-content`
+
+**Tareas** (I§9)
+1. Migración de `levels`, `categories`, `contents` y `content_components`. Seed `catalog`.
+2. Administrador: categorías, contenidos, componentes de frases, carga de videos, publicar y archivar.
+3. Generación y validación de slugs.
+4. Lectura para usuarios: niveles con totales, categorías y diccionario con filtros y búsqueda.
+5. Marcar un contenido como practicado (`last_practiced_at`), con la tabla `user_content_progress`.
+6. Script que revisa que cada video publicado existe en el bucket.
+
+**Pruebas clave:** solo el administrador escribe; `N` y `Ñ` tienen slugs distintos; un borrador no aparece; publicar sin video da 409; una frase con componentes sin publicar no se publica; los totales cambian al publicar.
+
+---
+
+## Etapa 7. Juegos, puntaje y desbloqueo
+
+Rama: `feature/stage-07-games`
+
+**Tareas** (I§10, I§11)
+1. Migración de `game_rounds`, `round_questions` y `user_level_unlocks`.
+2. Dominio puro de puntuación, dominio de señas y desbloqueo.
+3. Generadores de los 4 juegos y disponibilidad por nivel.
+4. Crear ronda, responder, segunda oportunidad y cierre en una transacción.
+5. Progreso personal por nivel e historial de rondas completadas.
+
+**Pruebas clave:** los ejemplos de I§10 dan 91 y 69; la respuesta correcta nunca aparece en la creación ni tras un primer fallo; responder dos veces a la vez cuenta una sola; una ronda ajena da 404; una ronda vencida no cuenta; un nivel bloqueado da 403; dominar justo el 80 % desbloquea; agregar señas no vuelve a bloquear; Ñ y N se distinguen en Deletreo.
+
+---
+
+## Etapa 8. Tareas de clase
+
+Rama: `feature/stage-08-assignments`
+
+**Tareas** (I§11)
+1. Migración de `assignments`, `assignment_results` y `enrollment_content_progress`. Agregar el contexto de tarea a `game_rounds`.
+2. Crear, editar, ordenar y archivar tareas.
+3. Jugar rondas dentro de una tarea y actualizar ambos progresos.
+4. Calcular puntaje, estado y desbloqueo de la siguiente.
+5. Vista del estudiante y resultados para profesor y colegio.
+
+**Pruebas clave:** clase nueva empieza en cero aunque el progreso personal esté avanzado; una ronda personal no cambia el de clase; un juego sin jugar vale 0; bajar el mínimo aprueba a quien ya lo alcanzaba; entrega tardía queda marcada; estudiante retirado no puede jugar la tarea; nivel bloqueado en lo personal se puede jugar por tarea.
+
+---
+
+## Etapa 9. Reportes de progreso
+
+Rama: `feature/stage-09-reports`
+
+**Tareas**
+1. Resumen de clase: estudiantes activos en 7 días, señas dominadas, tareas aprobadas y pendientes por revisar.
+2. Lista de estudiantes con filtros, y detalle por estudiante: por nivel, por juego y categorías con menos aciertos.
+3. Resumen del colegio y resumen global del administrador.
+
+**Pruebas clave:** clase vacía devuelve ceros, no errores; un profesor no ve otra clase ni la práctica personal; los promedios coinciden con un cálculo manual; sin consultas repetidas por cada estudiante.
+
+---
+
+## Etapa 10. Reconocimiento por cámara
+
+Rama: `feature/stage-10-recognition`
+
+**Tareas** (I§12, `docs/RECOGNITION_CONTRACT.md`)
+1. Migración de `recognition_attempts`.
+2. Puerto `RecognitionGateway` con los modos `mock`, `http-stub` y `http`.
+3. Guard de consentimiento, validación de frames y comprobaciones previas.
+4. Endpoints `evaluate` y `status`.
+5. Prueba de contrato contra el servicio Python real en local, sin modificarlo.
+
+**Pruebas clave:** sin consentimiento da 403; revocarlo bloquea de inmediato; Python apagado o lento da 503 en unos 3 segundos; una seña con movimiento responde `DYNAMIC_NOT_SUPPORTED`; las coordenadas no aparecen en logs ni en la base; un intento no cambia el progreso.
+
+---
+
+## Etapa 11. Endurecimiento, auditoría e integración
+
+Rama: `feature/stage-11-hardening`
+
+**Tareas**
+1. Comprobar que todas las acciones de I§13 quedan en auditoría. Consulta para administrador y colegio.
+2. Matriz de permisos automatizada: cada endpoint con cada rol, y aislamiento entre dos colegios.
+3. Revisar consultas lentas, índices, dependencias vulnerables y logs.
+4. Seed `demo`.
+5. Comparar `docs/FRONTEND_INTEGRATION.md` con el OpenAPI generado y corregir diferencias. Guardar `docs/openapi.json`.
+6. Prueba e2e del recorrido completo: colegio → profesor → clase → solicitud → tarea → ronda → reporte.
+7. Escribir `api/README.md`.
+
+---
+
+## Etapa 12. Publicación
+
+Rama: `feature/stage-12-deployment`
+
+**Antes de empezar, pregunta al encargado por PEN-01, PEN-02, PEN-04 y PEN-10.**
+
+**Tareas** (I§16)
+1. Preparar `deploy-manifest.json`, el script de empaquetado y la configuración de Amplify para un proyecto en la subcarpeta `api/`. Consulta la documentación vigente de AWS.
+2. Ejecutar el paquete localmente, fuera del repositorio, y comprobar su tamaño.
+3. Neon: base, conexión directa para migraciones y *pooled* para la aplicación. Ejecutar migraciones y seeds.
+4. Backblaze: bucket privado, llave limitada a ese bucket y CORS.
+5. Render: variables de Python con su clave interna. Requiere coordinar con Héctor.
+6. Amplify: variables, publicación y regla `/api/<*>` en el frontend.
+7. Escribir `docs/DEPLOYMENT.md` con pasos, variables y cómo volver atrás.
+8. Verificar en producción: registro, sesión en Chrome y Safari, recuperación, carga y lectura de video, una ronda, y `recognition/status`.
+9. PR final de `develop` a `main`.
+
+Si la cuenta de AWS no existe todavía, completa 1, 2 y 7 y deja el resto como pendiente explícito.

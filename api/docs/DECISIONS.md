@@ -1,0 +1,105 @@
+# Decisiones y pendientes
+
+Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el encargado.** Los agentes de IA deben preguntar antes de contradecir una decisión o resolver un pendiente.
+
+**Origen:** 👤 la definió el encargado del backend · 💡 propuesta aceptada · 🔧 decisión técnica tomada al redactar, abierta a revisión
+
+---
+
+## 1. Decisiones
+
+### Producto
+
+| ID | Decisión | Por qué | Origen |
+|---|---|---|---|
+| DEC-01 | Una persona tiene una sola cuenta y un espacio personal permanente. El rol se da por colegio | Puede aprender sola, estar en varios colegios y ser profesora en uno y estudiante en otro. Suspender un colegio no afecta lo demás | 👤 |
+| DEC-02 | "Curso" es un nivel de contenido (`Level`) y "clase" es un salón (`Classroom`) | El frontend usaba "curso" para ambas cosas | 👤 |
+| DEC-03 | El registro público solo crea estudiantes. El colegio o el administrador nombra profesores | Un profesor ve datos de menores; no puede nombrarse solo | 👤 |
+| DEC-04 | Solo el administrador general crea colegios | El vínculo se hace por visita o correo, fuera de la aplicación | 👤 |
+| DEC-05 | Entrar y salir de una clase requiere aprobación | El colegio debe controlar quién está en sus clases | 👤 |
+| DEC-06 | Colegio y profesor crean clases y aprueban estudiantes. Solo el colegio cambia profesores | El colegio administra; el profesor opera sus clases | 👤 |
+| DEC-07 | La tarea asigna un nivel existente, con fecha límite y puntaje mínimo. Al aprobar se abre la siguiente | Más simple que elegir señas una por una | 👤 |
+| DEC-08 | El progreso personal suma todo. El de clase empieza en cero | El profesor necesita ver trabajo nuevo; la persona no debe perder lo aprendido | 💡 |
+| DEC-09 | Profesor y colegio no ven la práctica personal | Es información privada, muchas veces de menores | 💡 |
+| DEC-10 | Se empieza en básico y el siguiente nivel se abre con 80 % dominado | Progresión tipo Duolingo | 💡 |
+| DEC-11 | XP, rachas, vidas, medallas y ranking quedan fuera del MVP | Prioridad al aprendizaje y a los colegios | 💡 |
+| DEC-12 | El profesor no agrega estudiantes por código; ellos solicitan entrar | Evita vincular a alguien sin que lo pida. Cambia la HU-07 | 🔧 |
+| DEC-13 | El diccionario siempre está abierto; se bloquean las rondas | La HU-10 pide estudiar sin bloqueos y la ruta pide desbloqueo. Así se cumplen ambas | 🔧 |
+| DEC-14 | La cámara es práctica extra: no da puntos, no desbloquea ni cuenta en tareas | El modelo aún es simulado y no todos tienen cámara o aceptan usarla | 🔧 |
+| DEC-15 | "Armar frases" (HU-19) es un juego más, para el nivel avanzado | Las frases no sirven en Deletreo, y la HU-19 ya lo pedía | 🔧 |
+
+### Puntuación
+
+| ID | Decisión | Por qué | Origen |
+|---|---|---|---|
+| DEC-16 | El servidor decide si una respuesta es correcta y mide el tiempo | El puntaje no se puede alterar desde el navegador | 💡 |
+| DEC-17 | 7 preguntas; 70 + hasta 30 por rapidez, 40 en segunda oportunidad, 0 si falla; promedio de 0 a 100 | Premia saber la seña más que la velocidad y permite corregir | 💡 |
+| DEC-18 | Seña dominada: 3 aciertos o más y 80 % o más. Solo cuentan los del primer intento, y no se pierde | Un acierto tras fallar puede ser descarte, no conocimiento | 💡 la regla, 🔧 el detalle |
+| DEC-19 | Parejas tolera 2 fallos por pareja y no tiene segunda oportunidad | En memoria es normal fallar al descubrir cartas | 🔧 |
+| DEC-20 | Puntaje de la tarea: promedio de la mejor ronda en cada juego disponible | Obliga a practicar todos los juegos y permite reintentar | 🔧 |
+| DEC-21 | Los totales se calculan desde la base | La cantidad de señas cambiará | 👤 |
+| DEC-38 | Deletreo no ofrece la pista "ver primera letra" | Alteraría el puntaje. Cambia la HU-14 | 🔧 |
+
+### Cuentas, datos y privacidad
+
+| ID | Decisión | Por qué | Origen |
+|---|---|---|---|
+| DEC-22 | Access token JWT de 15 minutos y refresh rotativo de 7 días en cookie httpOnly | Sesión cómoda, con poco riesgo si se roba un token | 💡 |
+| DEC-23 | Recuperar contraseña y activar un colegio usan un enlace de un solo uso. **Reemplaza** la contraseña temporal | Una clave temporal viaja en texto y permite que otra persona cambie tu contraseña. Es un solo mecanismo para ambos casos | 👤 |
+| DEC-24 | El administrador recibe el enlace de activación en pantalla | Funciona aunque el correo no salga | 🔧 |
+| DEC-25 | Menores: una casilla donde se declara la autorización del representante legal, dentro de unos términos únicos | Es lo proporcional para un MVP académico. Ver riesgo R-01 | 👤 |
+| DEC-26 | La cámara tiene un consentimiento aparte y revocable | Es un uso distinto y más delicado que tener una cuenta | 💡 |
+| DEC-27 | Eliminar una cuenta la inactiva y conserva los datos | Auditoría y control. Ver riesgo R-02 | 👤 |
+| DEC-28 | Código único `KIN-` para toda persona, `INS-` para colegios, `CLS-` para clases. **Reemplaza** `PRO-` y `EST-` | El rol cambia; el código de la persona no debería cambiar con él | 🔧 |
+| DEC-29 | Contenido con estado borrador y publicado | Los videos hechos con IA deben revisarse antes de enseñarse | 🔧 |
+
+### Técnicas
+
+| ID | Decisión | Por qué | Origen |
+|---|---|---|---|
+| DEC-30 | NestJS en `api/`, en el mismo repositorio que Python | Un solo backend para el equipo, con dos aplicaciones aisladas | 💡 |
+| DEC-31 | NestJS en Amplify, Python en Render, base en Neon, videos en Backblaze. **Reemplaza** EC2, Caddy, RDS, S3, CloudFront y App Runner | Sin presupuesto. Amplify no ejecuta Python | 👤 |
+| DEC-32 | Clean Architecture con 4 capas y TypeORM | Requisito del proyecto | 👤 |
+| DEC-33 | Vitest en lugar de Jest | Proyecto ESM; NestJS 12 lo trae por defecto en ese modo | 👤 |
+| DEC-34 | El navegador nunca llama a Python | La clave interna quedaría expuesta | 💡 |
+| DEC-35 | El correo se elige con una variable: `console`, `smtp` o `resend` | Sin dominio, Resend no llega a otras personas. Permite Gmail en la demo y Resend después | 🔧 |
+| DEC-36 | Las membresías se consultan en cada petición y no van en el JWT | Una suspensión tiene efecto inmediato | 🔧 |
+| DEC-37 | Los PR se encadenan y los aprueba otra persona | Permite avanzar sin esperar revisiones | 👤 |
+
+---
+
+## 2. Pendientes
+
+| ID | Tema | Responsable | Cuándo | Mientras tanto |
+|---|---|---|---|---|
+| PEN-01 | Correo para la demo: crear una cuenta de Gmail del equipo con contraseña de aplicación | Andrés | Etapa 12 | `console` |
+| PEN-02 | Cuenta de AWS: quién la crea y administra. Revisar las condiciones vigentes del plan gratuito al crearla | Equipo | Etapa 12 | Todo se prueba en local |
+| PEN-03 | Contrato v2 de reconocimiento: frames, mano izquierda y derecha, versión del modelo | Héctor | Antes de entrenar señas con movimiento | NestJS usa la v1 |
+| PEN-04 | Mover Python a `recognition/` | Héctor | Cuando no tenga PR abiertos | Se queda en la raíz |
+| PEN-05 | Slugs del modelo iguales a los del catálogo | Héctor | Antes de entrenar | Modo simulado |
+| PEN-06 | Quién valida que cada video muestra la seña correcta | Equipo | Antes de publicar contenido | Contenido en borrador |
+| PEN-07 | Lista de palabras y frases de los niveles intermedio y avanzado, con el orden de las frases en LSC | Yualinis | Etapa 6 en adelante | Solo el abecedario |
+| PEN-08 | Pasar los videos de Google Drive a Backblaze | Quien crea los videos | Desde la etapa 6 | Se cargan desde la aplicación |
+| PEN-09 | Revisar los textos legales y completar los datos del responsable | Yaila y docente | Antes de publicar | Borrador v1.0 |
+| PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
+| PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | Ya | Se construye desde cero |
+| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están |
+
+---
+
+## 3. Riesgos aceptados
+
+| ID | Riesgo | Alcance | Qué hacer antes de un uso real |
+|---|---|---|---|
+| R-01 | Una casilla no comprueba que quien acepta sea el representante legal | Aceptado para el MVP académico | Verificar con un correo al acudiente o una autorización firmada a través del colegio |
+| R-02 | La ley colombiana permite pedir la supresión de datos personales, y la aplicación solo inactiva la cuenta | Aceptado para el MVP académico | Agregar anonimización y un plazo de conservación, con asesoría legal |
+| R-03 | Videos de señas creados con IA pueden enseñar errores | Se mitiga con el estado borrador | Validación por una persona que domine LSC, idealmente sorda |
+| R-04 | El plan gratuito de Render apaga el servicio sin uso | Primera respuesta lenta | Endpoint de estado que lo despierta |
+| R-05 | Quien escriba mal su correo al registrarse no podrá recuperar la cuenta | No se verifica el correo | Agregar verificación cuando haya dominio |
+| R-06 | El límite de intentos vive en la memoria de cada instancia | Protección parcial | Almacén compartido |
+
+---
+
+## 4. Cómo agregar una decisión
+
+Usa el siguiente número libre, escribe la decisión y su porqué en una línea, e indica si reemplaza a otra. No borres decisiones: marca **Reemplazada por DEC-XX**.
