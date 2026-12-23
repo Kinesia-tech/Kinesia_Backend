@@ -75,6 +75,12 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-46 | El correo se normaliza a minúsculas en el código, y la base exige `email = lower(email)` además de ser único | Ni un error del código puede crear dos cuentas que solo cambien en mayúsculas | 🔧 |
 | DEC-47 | `audit_logs` es de solo agregar: el puerto no ofrece editar ni borrar, y un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`. Los datos sensibles de `metadata` se ocultan antes de guardar | La auditoría no sirve si se puede alterar | 🔧 |
 | DEC-48 | Las contraseñas se protegen con argon2id detrás del puerto `PasswordHasher`, en `shared/`. Las llaves foráneas entre módulos se declaran con el nombre de la tabla, sin importar la entidad del otro módulo | Lo usan el seed y la etapa 2, y cambiar a `bcryptjs` tocaría un solo archivo. Mantiene DEC-40 | 🔧 |
+| DEC-49 | Toda ruta exige sesión salvo que se marque como pública. El rol de administrador se lee de la base en cada petición, no del token | Olvidar una marca deja la ruta cerrada, no abierta. Quitar el rol tiene efecto inmediato | 🔧 |
+| DEC-50 | `refresh` y `logout` exigen un `Origin` incluido en `CORS_ORIGINS`: si falta o es otro, `403 ORIGIN_NOT_ALLOWED`. Los cambios de sesión de una misma persona se procesan de a uno, bloqueando su fila | Con `SameSite=None` otro sitio podría enviar la cookie. Sin el bloqueo, un token nuevo podría escapar de una revocación simultánea | 🔧 |
+| DEC-51 | El login siempre verifica una contraseña, aunque el correo no exista. La solicitud de recuperación responde siempre a los 2 segundos y envía el correo aparte | El tiempo de respuesta no revela qué correos están registrados | 🔧 |
+| DEC-52 | Una cuenta `DELETED` se comporta como inexistente: `401`, sin un código propio. Un enlace inválido, usado, vencido o de otro tipo da siempre `400 INVALID_OR_EXPIRED_LINK`. Una cuenta sin activar no recibe enlaces de recuperación | No revela información, y nadie se salta la aceptación de términos de la activación | 🔧 |
+| DEC-53 | Los errores esperados son `DomainError` (tipo, código y mensaje), sin conocer HTTP; el filtro global elige el estado. Sin términos publicados, el registro y la activación dan `503 TERMS_NOT_AVAILABLE` | `domain` y `application` siguen sin depender de NestJS (DEC-40) | 🔧 |
+| DEC-54 | Contraseña de 8 a 128 caracteres. Fecha de nacimiento con máximo 120 años de antigüedad | Proteger una contraseña enorme sobrecargaría el servidor. Un año mal escrito no es una fecha real | 🔧 |
 
 ---
 
