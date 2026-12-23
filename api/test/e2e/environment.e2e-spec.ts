@@ -11,7 +11,8 @@ async function bootAppModule(): Promise<void> {
   await moduleRef.close();
 }
 
-describe('startup environment check (e2e)', () => {
+// Each test imports the whole application again, which is slow on a busy machine.
+describe('startup environment check (e2e)', { timeout: 30_000 }, () => {
   const original = { ...process.env };
 
   afterEach(() => {

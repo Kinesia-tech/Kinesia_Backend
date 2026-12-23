@@ -1,9 +1,10 @@
 import { HttpStatus } from '@nestjs/common';
 import type { ValidationError } from 'class-validator';
 import { ApiException, type FieldError } from './api-exception.js';
+import { VALIDATION_MESSAGES } from './validation-messages.js';
 
 const SPANISH_CONSTRAINT_MESSAGES: Record<string, string> = {
-  whitelistValidation: 'Este campo no está permitido.',
+  whitelistValidation: VALIDATION_MESSAGES.unknownField,
 };
 
 function collect(

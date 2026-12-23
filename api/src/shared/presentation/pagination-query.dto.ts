@@ -7,13 +7,14 @@ import {
   MAX_PAGE_SIZE,
   type PageRequest,
 } from '../domain/page.js';
+import { VALIDATION_MESSAGES } from './validation-messages.js';
 
 export class PaginationQueryDto implements PageRequest {
   @ApiPropertyOptional({ minimum: 1, default: DEFAULT_PAGE })
   @IsOptional()
   @Type(() => Number)
-  @IsInt({ message: 'Debe ser un número entero.' })
-  @Min(1, { message: 'Debe ser mayor o igual a 1.' })
+  @IsInt({ message: VALIDATION_MESSAGES.integer })
+  @Min(1, { message: VALIDATION_MESSAGES.min(1) })
   page: number = DEFAULT_PAGE;
 
   @ApiPropertyOptional({
@@ -23,10 +24,10 @@ export class PaginationQueryDto implements PageRequest {
   })
   @IsOptional()
   @Type(() => Number)
-  @IsInt({ message: 'Debe ser un número entero.' })
-  @Min(1, { message: 'Debe ser mayor o igual a 1.' })
+  @IsInt({ message: VALIDATION_MESSAGES.integer })
+  @Min(1, { message: VALIDATION_MESSAGES.min(1) })
   @Max(MAX_PAGE_SIZE, {
-    message: `Debe ser menor o igual a ${MAX_PAGE_SIZE}.`,
+    message: VALIDATION_MESSAGES.max(MAX_PAGE_SIZE),
   })
   pageSize: number = DEFAULT_PAGE_SIZE;
 }

@@ -82,6 +82,15 @@ describe('layer boundaries (INSTRUCTIONS §4, DEC-40)', () => {
     expect(ruleIds(messages)).toContain('boundaries/dependencies');
   });
 
+  it('rejects a seed importing infrastructure', async () => {
+    const messages = await lint(
+      eslint,
+      'src/database/seeds/sample.ts',
+      `import { TypeormDatabaseHealthAdapter } from '../../${ADAPTER.slice('src/'.length)}';\nexport const x = TypeormDatabaseHealthAdapter;\n`,
+    );
+    expect(ruleIds(messages)).toContain('boundaries/dependencies');
+  });
+
   it('allows application importing its own domain', async () => {
     const messages = await lint(
       eslint,
