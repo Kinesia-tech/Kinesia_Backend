@@ -101,7 +101,7 @@ Convenciones: todas tienen `id uuid PK` salvo que se indique otra clave, y `crea
 |---|---|---|
 | `user_code` | varchar(10) UK | `KIN-XXXXXX` |
 | `first_name`, `last_name` | varchar(80) | `last_name` admite nulo en cuentas de colegio |
-| `email` | varchar(254) UK | Se guarda en minúsculas |
+| `email` | varchar(254) UK | Se guarda en minúsculas. CHECK: `email = lower(email)` |
 | `password_hash` | varchar, nulo | Nulo hasta activar la cuenta |
 | `phone` | varchar(20), nulo | |
 | `birth_date` | date, nulo | Obligatorio en el registro público |
@@ -137,7 +137,7 @@ Convenciones: todas tienen `id uuid PK` salvo que se indique otra clave, y `crea
 | `type` | enum | `TERMS_AND_PRIVACY`, `CAMERA` |
 | `version` | varchar(20) | UK con `type` |
 | `title`, `body` | varchar, text | Markdown |
-| `published_at` | nulo | El vigente es el publicado más reciente |
+| `published_at` | nulo | El vigente es el publicado más reciente. Desde que se publica, el documento no se modifica (DEC-45) |
 
 **`legal_consents`** ✏️
 
@@ -340,6 +340,8 @@ No guarda coordenadas, imágenes ni video.
 | `entity_type`, `entity_id` | varchar, uuid | |
 | `institution_id` | uuid, nulo, índice | |
 | `metadata` | jsonb | Sin secretos |
+
+Solo se agregan filas: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` (DEC-47).
 
 ---
 
