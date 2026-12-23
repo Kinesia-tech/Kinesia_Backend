@@ -102,6 +102,7 @@ El adaptador usa el contrato existente, sin pedir cambios:
 - Una seña `DYNAMIC` no se envía; se responde `DYNAMIC_NOT_SUPPORTED`.
 - Un `422` de Python por mano degenerada se convierte en `HAND_NOT_CENTERED`.
 - Tiempo máximo: 3 segundos, sin reintento. Si falla: `503`.
+- Un `401` de Python (clave interna ausente o incorrecta) se convierte en `503 RECOGNITION_UNAVAILABLE` y se registra como error de configuración, **sin escribir la clave en el log**.
 
 ### Modos (`RECOGNITION_MODE`)
 

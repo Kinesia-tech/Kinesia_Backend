@@ -65,6 +65,11 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-35 | El correo se elige con una variable: `console`, `smtp` o `resend` | Sin dominio, Resend no llega a otras personas. Permite Gmail en la demo y Resend después | 🔧 |
 | DEC-36 | Las membresías se consultan en cada petición y no van en el JWT | Una suspensión tiene efecto inmediato | 🔧 |
 | DEC-37 | Los PR se encadenan y los aprueba otra persona | Permite avanzar sin esperar revisiones | 👤 |
+| DEC-39 | Al arrancar se validan solo las variables que usa el código ya construido. Cada etapa agrega las suyas al validador y a `.env.example` | Exigir desde la etapa 0 variables de etapas futuras obliga a usar valores falsos | 🔧 |
+| DEC-40 | `domain` y `application` no importan NestJS ni TypeORM. Los puertos se inyectan con tokens `Symbol` definidos en `domain`, y `<name>.module.ts`, en la raíz del módulo y fuera de las capas, los conecta con `useFactory`. `shared/` usa las mismas capas y reglas. Las fronteras se verifican con `eslint-plugin-boundaries` | Cumple I§4 sin que los casos de uso dependan del framework | 🔧 |
+| DEC-41 | `details` de `VALIDATION_ERROR` es `[{ "field": "email", "messages": ["…"] }]`, con la ruta del campo anidado en notación de puntos. Códigos genéricos por estado: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE` e `INTERNAL_ERROR` | El frontend necesita una forma fija para mostrar errores por campo | 🔧 |
+| DEC-42 | `GET /api/v1/health` responde `200 { "status": "ok", "database": "up" }`, o `503 SERVICE_UNAVAILABLE` con el formato de error si la base no responde. No cuenta para el límite de intentos | Los sondeos deben distinguir un servidor sano de uno sin base, sin ser bloqueados | 🔧 |
+| DEC-43 | Node.js 22: `engines` `^22.12.0` sin bloquear la instalación, `.nvmrc` con 22 y CI con Node 22 | Es la versión de I§3; quien desarrolla con una versión más nueva no queda bloqueado | 🔧 |
 
 ---
 

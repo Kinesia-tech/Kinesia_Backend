@@ -223,7 +223,7 @@ Rama: `feature/stage-12-deployment`
 3. Neon: base, conexión directa para migraciones y *pooled* para la aplicación. Ejecutar migraciones y seeds.
 4. Backblaze: bucket privado, llave limitada a ese bucket y CORS.
 5. Render: variables de Python con su clave interna. Requiere coordinar con Héctor.
-6. Amplify: variables, publicación y regla `/api/<*>` en el frontend.
+6. Amplify: variables, publicación y regla `/api/<*>` en el frontend. Configurar `trust proxy` con el número exacto de saltos o las direcciones del proxy, **nunca `true`**, porque permitiría falsificar la IP con `X-Forwarded-For`. Comprobar que el límite de intentos ve la IP real de cada usuario.
 7. Escribir `docs/DEPLOYMENT.md` con pasos, variables y cómo volver atrás.
 8. Verificar en producción: registro, sesión en Chrome y Safari, recuperación, carga y lectura de video, una ronda, y `recognition/status`.
 9. PR final de `develop` a `main`.

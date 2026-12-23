@@ -498,6 +498,11 @@ Si el envío falla, la operación principal **no** se deshace: se registra el er
 ### Git
 
 - Una rama por etapa: `feature/stage-05-classrooms`.
+- Nunca se hacen commits directos en `develop` ni en `main`.
+- Correcciones fuera de una etapa: `fix/<descripcion-corta>`.
+- Cambios solo de documentos: `docs/<descripcion-corta>`.
+- Nombres de ramas en inglés y `kebab-case`.
+- Las ramas se borran solo después de fusionar su PR, y nunca si otro PR abierto todavía depende de ellas sin haberlo redirigido.
 - Conventional Commits en inglés, pequeños, y cada uno debe compilar: `feat(classrooms): add join request approval`.
 - PR hacia `develop`, en inglés, con resumen, historias cubiertas y pasos de prueba. **Los aprueba otra persona; el agente no los fusiona.**
 - Se continúa sin esperar la revisión, con PR encadenados:

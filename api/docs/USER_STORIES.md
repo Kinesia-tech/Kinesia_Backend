@@ -438,7 +438,7 @@ Los puntos son una propuesta; el equipo los confirma en Jira.
 
 | PBI | Marca | Cambio |
 |---|---|---|
-| PBI-01, PBI-02 | ✏️ | Pasan a Andrés. 24 tablas en lugar de 13 |
+| PBI-01, PBI-02 | ✏️ | Pasan a Andrés. 24 tablas en lugar de las 13 que pedía PBI-01 (el diagrama `kinesia_diagrama.pdf` tenía 14) |
 | PBI-03, PBI-04 | ✏️ | Roles por colegio; Vitest |
 | PBI-05 | ✏️ | Registro sin rol |
 | PBI-06 | ✅ | Entregada |
