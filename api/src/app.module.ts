@@ -1,0 +1,40 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import {
+  type EnvironmentVariables,
+  validateEnvironment,
+} from './config/environment.js';
+import { buildDatabaseOptions } from './database/database-options.js';
+import { HealthModule } from './modules/health/health.module.js';
+
+export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnvironment,
+      // Tests control the environment explicitly; a developer's .env must not leak in.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+        ...buildDatabaseOptions({
+          url: config.get('DATABASE_URL', { infer: true }),
+          ssl: config.get('DATABASE_SSL', { infer: true }),
+        }),
+        autoLoadEntities: true,
+      }),
+    }),
+    // In-memory counters, not shared between instances: accepted for the MVP (R-06).
+    ThrottlerModule.forRoot([{ name: 'default', ...GENERAL_RATE_LIMIT }]),
+    HealthModule,
+  ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+export class AppModule {}
