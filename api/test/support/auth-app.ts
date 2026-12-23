@@ -4,7 +4,9 @@ import type { DataSource } from 'typeorm';
 import { SEEDS } from '../../src/database/seeds/seeds.js';
 import { CLOCK } from '../../src/shared/domain/clock.port.js';
 import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
+import { STORAGE_SETTINGS } from '../../src/shared/shared.module.js';
 import { EMAIL_TRANSPORT } from '../../src/shared/infrastructure/email/email-transport.js';
+import { startFakeS3 } from './fake-s3.js';
 import { createTestApp } from '../e2e/test-app.js';
 import {
   connectToMigratedDatabase,
@@ -37,6 +39,7 @@ export interface CallOptions {
 /** The application on a real port, with the legal texts, a movable clock and captured emails. */
 export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
   const database: DataSource = await connectToMigratedDatabase();
+  const s3 = await startFakeS3();
   const clock = {
     offset: 0,
     now: () => new Date(Date.now() + clock.offset),
@@ -59,6 +62,8 @@ export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
   };
   const app: INestApplication = await createTestApp((builder) => {
     builder
+      .overrideProvider(STORAGE_SETTINGS)
+      .useValue(s3.settings)
       .overrideProvider(CLOCK)
       .useValue(clock)
       .overrideProvider(EMAIL_TRANSPORT)
@@ -81,7 +86,7 @@ export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
   const base = `${await app.getUrl()}/api/v1`;
 
   async function call(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     { body, bearer, refresh, origin = ORIGIN }: CallOptions = {},
   ): Promise<Reply> {
@@ -114,10 +119,16 @@ export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
     mail,
     get: (path: string, options?: CallOptions) => call('GET', path, options),
     post: (path: string, options?: CallOptions) => call('POST', path, options),
+    patch: (path: string, options?: CallOptions) =>
+      call('PATCH', path, options),
+    delete: (path: string, options?: CallOptions) =>
+      call('DELETE', path, options),
+    s3,
     query: <T>(sql: string, values: unknown[] = []): Promise<T[]> =>
       database.query(sql, values),
     stop: async () => {
       await app.close();
+      await s3.stop();
       await disconnect(database);
     },
   };

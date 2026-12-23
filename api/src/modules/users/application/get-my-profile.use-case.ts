@@ -1,3 +1,5 @@
+import type { FileStorage } from '../../../shared/domain/file-storage.port.js';
+import { IMAGE_URL_TTL_SECONDS } from '../../../shared/domain/image.js';
 import type { LegalConsentRepository } from '../../legal/domain/legal-consent.repository.js';
 import type { LegalDocumentRepository } from '../../legal/domain/legal-document.repository.js';
 import { LegalDocumentType } from '../../legal/domain/legal-document.js';
@@ -15,7 +17,7 @@ export interface MyProfile extends Pick<
   | 'birthDate'
   | 'platformRole'
 > {
-  /** Always null until stage 3 adds file storage. */
+  /** Signed, valid for 15 minutes. */
   avatarUrl: string | null;
   /** Always empty until stage 4 adds institutions. */
   memberships: never[];
@@ -26,6 +28,7 @@ export class GetMyProfileUseCase {
   constructor(
     private readonly documents: LegalDocumentRepository,
     private readonly consents: LegalConsentRepository,
+    private readonly storage: FileStorage,
   ) {}
 
   /** Copies field by field, so nothing private (such as the password hash) can slip in. */
@@ -38,7 +41,12 @@ export class GetMyProfileUseCase {
       email: user.email,
       phone: user.phone,
       birthDate: user.birthDate,
-      avatarUrl: null,
+      avatarUrl: user.avatarKey
+        ? await this.storage.createDownloadUrl(
+            user.avatarKey,
+            IMAGE_URL_TTL_SECONDS,
+          )
+        : null,
       platformRole: user.platformRole,
       memberships: [],
       cameraConsent: await this.hasCameraConsent(user.id),

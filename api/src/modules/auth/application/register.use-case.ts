@@ -3,13 +3,9 @@ import type { Clock } from '../../../shared/domain/clock.port.js';
 import type { PasswordHasher } from '../../../shared/domain/password-hasher.port.js';
 import { createWithPublicCode } from '../../../shared/domain/public-code.js';
 import type { TransactionRunner } from '../../../shared/domain/transaction-runner.port.js';
-import type { TermsService } from '../../legal/application/terms.service.js';
+import type { ConsentService } from '../../legal/application/consent.service.js';
 import { ConsentAcceptedAs } from '../../legal/domain/legal-consent.js';
-import {
-  ADULT_AGE,
-  ageOn,
-  assertBirthDate,
-} from '../../users/domain/birth-date.js';
+import { assertBirthDate, isMinorOn } from '../../users/domain/birth-date.js';
 import type { UserRepository } from '../../users/domain/user.repository.js';
 import { PlatformRole } from '../../users/domain/user.js';
 import { GuardianDeclarationRequiredError } from '../domain/auth.errors.js';
@@ -27,7 +23,7 @@ export interface RegisterInput {
 export class RegisterUseCase {
   constructor(
     private readonly users: UserRepository,
-    private readonly terms: TermsService,
+    private readonly terms: ConsentService,
     private readonly sessions: SessionService,
     private readonly passwordHasher: PasswordHasher,
     private readonly transactions: TransactionRunner,
@@ -37,7 +33,7 @@ export class RegisterUseCase {
   async execute(input: RegisterInput): Promise<Session> {
     const today = localDate(this.clock.now());
     assertBirthDate(today, input.birthDate);
-    const isMinor = ageOn(today, input.birthDate) < ADULT_AGE;
+    const isMinor = isMinorOn(today, input.birthDate);
     if (isMinor && !input.guardianDeclaration) {
       throw new GuardianDeclarationRequiredError();
     }

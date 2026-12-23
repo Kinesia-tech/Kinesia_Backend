@@ -26,7 +26,7 @@ export class MeDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Null until stage 3',
+    description: 'Valid for 15 minutes: do not store it',
   })
   avatarUrl: string | null;
 

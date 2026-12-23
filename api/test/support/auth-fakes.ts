@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../src/modules/audit/application/audit.service.js';
 import type { AuditEntry } from '../../src/modules/audit/domain/audit-entry.js';
 import { AuthenticateUseCase } from '../../src/modules/auth/application/authenticate.use-case.js';
+import { ChangePasswordUseCase } from '../../src/modules/auth/application/change-password.use-case.js';
 import { GetMeUseCase } from '../../src/modules/auth/application/get-me.use-case.js';
 import { LoginUseCase } from '../../src/modules/auth/application/login.use-case.js';
 import { LogoutUseCase } from '../../src/modules/auth/application/logout.use-case.js';
@@ -19,20 +20,27 @@ import type { PasswordTokenRepository } from '../../src/modules/auth/domain/pass
 import type { PasswordToken } from '../../src/modules/auth/domain/password-token.js';
 import type { RefreshTokenRepository } from '../../src/modules/auth/domain/refresh-token.repository.js';
 import type { RefreshToken } from '../../src/modules/auth/domain/refresh-token.js';
-import { TermsService } from '../../src/modules/legal/application/terms.service.js';
+import { CameraConsentUseCase } from '../../src/modules/legal/application/camera-consent.use-case.js';
+import { ConsentService } from '../../src/modules/legal/application/consent.service.js';
 import type { LegalConsent } from '../../src/modules/legal/domain/legal-consent.js';
 import {
   type LegalDocument,
   LegalDocumentType,
 } from '../../src/modules/legal/domain/legal-document.js';
+import { AccountService } from '../../src/modules/users/application/account.service.js';
+import { ListUsersUseCase } from '../../src/modules/users/application/list-users.use-case.js';
+import { UpdateProfileUseCase } from '../../src/modules/users/application/update-profile.use-case.js';
 import { GetMyProfileUseCase } from '../../src/modules/users/application/get-my-profile.use-case.js';
 import type { UserRepository } from '../../src/modules/users/domain/user.repository.js';
 import {
   EmailTakenError,
   normalizeEmail,
+  PlatformRole,
   type User,
   UserStatus,
 } from '../../src/modules/users/domain/user.js';
+import { ImageUploadService } from '../../src/shared/application/image-upload.service.js';
+import type { FileStorage } from '../../src/shared/domain/file-storage.port.js';
 import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
 
 const find = <T>(rows: T[], test: (row: T) => boolean) =>
@@ -86,7 +94,33 @@ export function createAuthFakes() {
       );
       return user && { ...user };
     },
-    lockById: (id) => find(db.users, (user) => user.id === id),
+    // A copy, like a row read from the database.
+    lockById: async (id) => {
+      const user = await find(db.users, (row) => row.id === id);
+      return user && { ...user };
+    },
+    lockActiveAdministrators: () =>
+      Promise.resolve(
+        db.users.filter(
+          (user) =>
+            user.platformRole === PlatformRole.Admin &&
+            user.status === UserStatus.Active,
+        ),
+      ),
+    updateProfile: (id, changes) => {
+      const user = db.users.find((row) => row.id === id);
+      const present = Object.entries(changes).filter(
+        ([, value]) => value !== undefined,
+      );
+      if (user) Object.assign(user, Object.fromEntries(present));
+      return Promise.resolve();
+    },
+    updateStatus: (id, status, deletedAt) => {
+      const user = db.users.find((row) => row.id === id);
+      if (user) Object.assign(user, { status, deletedAt });
+      return Promise.resolve();
+    },
+    search: () => Promise.resolve({ items: db.users, total: db.users.length }),
     updatePasswordHash: (id, passwordHash) => {
       for (const user of db.users) {
         if (user.id === id) user.passwordHash = passwordHash;
@@ -147,6 +181,21 @@ export function createAuthFakes() {
           row.documentId === documentId &&
           !row.revokedAt,
       ),
+    listOfUser: (userId: string) =>
+      Promise.resolve(
+        db.consents
+          .filter((row) => row.userId === userId)
+          .map((consent) => ({
+            consent,
+            document: db.documents.find(
+              (document) => document.id === consent.documentId,
+            )!,
+          })),
+      ),
+    revoke: (id: string, at: Date) => {
+      for (const row of db.consents) if (row.id === id) row.revokedAt = at;
+      return Promise.resolve();
+    },
   };
   const hasher = {
     hash: (plain: string) => Promise.resolve(`hash:${plain}`),
@@ -163,6 +212,23 @@ export function createAuthFakes() {
         token.startsWith('access:') ? { userId: token.slice(7) } : null,
       ),
   };
+  const files = new Map<string, { body: Uint8Array; contentType: string }>();
+  const storage: FileStorage = {
+    createUploadUrl: ({ key }) => Promise.resolve(`https://put/${key}`),
+    createDownloadUrl: (key, ttl) =>
+      Promise.resolve(`https://get/${key}?ttl=${ttl}`),
+    stat: (key) => {
+      const file = files.get(key);
+      return Promise.resolve(
+        file
+          ? { sizeBytes: file.body.length, contentType: file.contentType }
+          : null,
+      );
+    },
+    read: (key) => Promise.resolve(files.get(key)?.body ?? new Uint8Array()),
+    remove: (key) => Promise.resolve(files.delete(key)),
+  };
+  const images = new ImageUploadService(storage);
   const transactions = { run: <T>(work: () => Promise<T>) => work() };
   const emailSender = {
     send: (message: EmailMessage) => {
@@ -191,8 +257,8 @@ export function createAuthFakes() {
       return Promise.resolve();
     },
   });
-  const terms = new TermsService(documents, consents, audit, clock);
-  const profiles = new GetMyProfileUseCase(documents, consents);
+  const terms = new ConsentService(documents, consents, audit, clock);
+  const profiles = new GetMyProfileUseCase(documents, consents, storage);
   const sessions = new SessionService(
     refreshTokens,
     accessTokens,
@@ -244,5 +310,44 @@ export function createAuthFakes() {
     requestReset: new RequestPasswordResetUseCase(users, links, emailSender),
     reset: new ResetPasswordUseCase(redeemer),
     activate: new ActivateAccountUseCase(redeemer, terms),
+    files,
+    storage,
+    images,
+    users,
+    changePassword: new ChangePasswordUseCase(
+      users,
+      refreshTokens,
+      links,
+      sessions,
+      hasher,
+      transactions,
+      clock,
+    ),
+    accounts: new AccountService(
+      users,
+      refreshTokens,
+      passwordTokens,
+      audit,
+      hasher,
+      transactions,
+      clock,
+    ),
+    listUsers: new ListUsersUseCase(users),
+    profile: new UpdateProfileUseCase(
+      users,
+      images,
+      storage,
+      transactions,
+      profiles,
+    ),
+    camera: new CameraConsentUseCase(
+      users,
+      documents,
+      consents,
+      terms,
+      audit,
+      transactions,
+      clock,
+    ),
   };
 }

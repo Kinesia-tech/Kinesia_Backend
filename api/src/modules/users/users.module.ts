@@ -1,11 +1,30 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { ImageUploadService } from '../../shared/application/image-upload.service.js';
+import { CLOCK, type Clock } from '../../shared/domain/clock.port.js';
+import {
+  FILE_STORAGE,
+  type FileStorage,
+} from '../../shared/domain/file-storage.port.js';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
 } from '../../shared/domain/password-hasher.port.js';
-import { TypeormUnitOfWork } from '../../shared/infrastructure/typeorm-unit-of-work.js';
+import {
+  TRANSACTION_RUNNER,
+  type TransactionRunner,
+} from '../../shared/domain/transaction-runner.port.js';
 import { SharedModule } from '../../shared/shared.module.js';
+import { AuditService } from '../audit/application/audit.service.js';
+import { AuditModule } from '../audit/audit.module.js';
+import { AuthPersistenceModule } from '../auth/auth-persistence.module.js';
+import {
+  PASSWORD_TOKEN_REPOSITORY,
+  type PasswordTokenRepository,
+} from '../auth/domain/password-token.repository.js';
+import {
+  REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRepository,
+} from '../auth/domain/refresh-token.repository.js';
 import {
   LEGAL_CONSENT_REPOSITORY,
   type LegalConsentRepository,
@@ -15,28 +34,29 @@ import {
   type LegalDocumentRepository,
 } from '../legal/domain/legal-document.repository.js';
 import { LegalModule } from '../legal/legal.module.js';
+import { AccountService } from './application/account.service.js';
 import { EnsureAdminUseCase } from './application/ensure-admin.use-case.js';
 import { GetMyProfileUseCase } from './application/get-my-profile.use-case.js';
+import { ListUsersUseCase } from './application/list-users.use-case.js';
+import { UpdateProfileUseCase } from './application/update-profile.use-case.js';
 import {
   USER_REPOSITORY,
   type UserRepository,
 } from './domain/user.repository.js';
-import { TypeormUserRepository } from './infrastructure/typeorm-user.repository.js';
-import { UserOrmEntity } from './infrastructure/user.orm-entity.js';
+import { AdminUsersController } from './presentation/admin-users.controller.js';
+import { ProfileController } from './presentation/profile.controller.js';
+import { UsersPersistenceModule } from './users-persistence.module.js';
 
 @Module({
   imports: [
     SharedModule,
+    UsersPersistenceModule,
+    AuthPersistenceModule,
     LegalModule,
-    TypeOrmModule.forFeature([UserOrmEntity]),
+    AuditModule,
   ],
+  controllers: [ProfileController, AdminUsersController],
   providers: [
-    {
-      provide: USER_REPOSITORY,
-      useFactory: (unitOfWork: TypeormUnitOfWork): UserRepository =>
-        new TypeormUserRepository(unitOfWork),
-      inject: [TypeormUnitOfWork],
-    },
     {
       provide: EnsureAdminUseCase,
       useFactory: (users: UserRepository, passwordHasher: PasswordHasher) =>
@@ -48,10 +68,74 @@ import { UserOrmEntity } from './infrastructure/user.orm-entity.js';
       useFactory: (
         documents: LegalDocumentRepository,
         consents: LegalConsentRepository,
-      ) => new GetMyProfileUseCase(documents, consents),
-      inject: [LEGAL_DOCUMENT_REPOSITORY, LEGAL_CONSENT_REPOSITORY],
+        storage: FileStorage,
+      ) => new GetMyProfileUseCase(documents, consents, storage),
+      inject: [
+        LEGAL_DOCUMENT_REPOSITORY,
+        LEGAL_CONSENT_REPOSITORY,
+        FILE_STORAGE,
+      ],
+    },
+    {
+      provide: UpdateProfileUseCase,
+      useFactory: (
+        users: UserRepository,
+        images: ImageUploadService,
+        storage: FileStorage,
+        transactions: TransactionRunner,
+        profiles: GetMyProfileUseCase,
+      ) =>
+        new UpdateProfileUseCase(
+          users,
+          images,
+          storage,
+          transactions,
+          profiles,
+        ),
+      inject: [
+        USER_REPOSITORY,
+        ImageUploadService,
+        FILE_STORAGE,
+        TRANSACTION_RUNNER,
+        GetMyProfileUseCase,
+      ],
+    },
+    {
+      provide: ListUsersUseCase,
+      useFactory: (users: UserRepository) => new ListUsersUseCase(users),
+      inject: [USER_REPOSITORY],
+    },
+    {
+      provide: AccountService,
+      useFactory: (
+        users: UserRepository,
+        refreshTokens: RefreshTokenRepository,
+        passwordTokens: PasswordTokenRepository,
+        audit: AuditService,
+        hasher: PasswordHasher,
+        transactions: TransactionRunner,
+        clock: Clock,
+      ) =>
+        new AccountService(
+          users,
+          refreshTokens,
+          passwordTokens,
+          audit,
+          hasher,
+          transactions,
+          clock,
+        ),
+      inject: [
+        USER_REPOSITORY,
+        REFRESH_TOKEN_REPOSITORY,
+        PASSWORD_TOKEN_REPOSITORY,
+        AuditService,
+        PASSWORD_HASHER,
+        TRANSACTION_RUNNER,
+        CLOCK,
+      ],
     },
   ],
-  exports: [USER_REPOSITORY, EnsureAdminUseCase, GetMyProfileUseCase],
+  exports: [UsersPersistenceModule, EnsureAdminUseCase, GetMyProfileUseCase],
 })
 export class UsersModule {}

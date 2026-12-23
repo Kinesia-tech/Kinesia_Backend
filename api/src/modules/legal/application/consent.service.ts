@@ -19,7 +19,7 @@ export class TermsNotAvailableError extends DomainError {
   }
 }
 
-export class TermsService {
+export class ConsentService {
   constructor(
     private readonly documents: LegalDocumentRepository,
     private readonly consents: LegalConsentRepository,

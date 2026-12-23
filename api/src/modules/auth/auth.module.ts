@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   type EnvironmentVariables,
   parseCorsOrigins,
@@ -19,9 +18,8 @@ import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
 } from '../../shared/domain/transaction-runner.port.js';
-import { TypeormUnitOfWork } from '../../shared/infrastructure/typeorm-unit-of-work.js';
 import { SharedModule } from '../../shared/shared.module.js';
-import { TermsService } from '../legal/application/terms.service.js';
+import { ConsentService } from '../legal/application/consent.service.js';
 import { LegalModule } from '../legal/legal.module.js';
 import { GetMyProfileUseCase } from '../users/application/get-my-profile.use-case.js';
 import {
@@ -30,6 +28,7 @@ import {
 } from '../users/domain/user.repository.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthenticateUseCase } from './application/authenticate.use-case.js';
+import { ChangePasswordUseCase } from './application/change-password.use-case.js';
 import { GetMeUseCase } from './application/get-me.use-case.js';
 import { LoginUseCase } from './application/login.use-case.js';
 import { LogoutUseCase } from './application/logout.use-case.js';
@@ -55,13 +54,11 @@ import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
 } from './domain/refresh-token.repository.js';
+import { AuthPersistenceModule } from './auth-persistence.module.js';
 import { JwtAccessTokenAdapter } from './infrastructure/jwt-access-token.adapter.js';
-import { PasswordTokenOrmEntity } from './infrastructure/password-token.orm-entity.js';
-import { RefreshTokenOrmEntity } from './infrastructure/refresh-token.orm-entity.js';
-import { TypeormPasswordTokenRepository } from './infrastructure/typeorm-password-token.repository.js';
-import { TypeormRefreshTokenRepository } from './infrastructure/typeorm-refresh-token.repository.js';
 import { AuthController } from './presentation/auth.controller.js';
 import { AuthGuard } from './presentation/auth.guard.js';
+import { PasswordController } from './presentation/password.controller.js';
 import {
   SESSION_HTTP_SETTINGS,
   type SessionHttpSettings,
@@ -70,13 +67,8 @@ import {
 type Config = ConfigService<EnvironmentVariables, true>;
 
 @Module({
-  imports: [
-    SharedModule,
-    UsersModule,
-    LegalModule,
-    TypeOrmModule.forFeature([RefreshTokenOrmEntity, PasswordTokenOrmEntity]),
-  ],
-  controllers: [AuthController],
+  imports: [SharedModule, UsersModule, LegalModule, AuthPersistenceModule],
+  controllers: [AuthController, PasswordController],
   providers: [
     AuthGuard,
     {
@@ -89,18 +81,6 @@ type Config = ConfigService<EnvironmentVariables, true>;
         cookieSecure: config.get('COOKIE_SECURE', { infer: true }),
       }),
       inject: [ConfigService],
-    },
-    {
-      provide: REFRESH_TOKEN_REPOSITORY,
-      useFactory: (unitOfWork: TypeormUnitOfWork): RefreshTokenRepository =>
-        new TypeormRefreshTokenRepository(unitOfWork),
-      inject: [TypeormUnitOfWork],
-    },
-    {
-      provide: PASSWORD_TOKEN_REPOSITORY,
-      useFactory: (unitOfWork: TypeormUnitOfWork): PasswordTokenRepository =>
-        new TypeormPasswordTokenRepository(unitOfWork),
-      inject: [TypeormUnitOfWork],
     },
     {
       provide: ACCESS_TOKENS,
@@ -144,7 +124,7 @@ type Config = ConfigService<EnvironmentVariables, true>;
       provide: RegisterUseCase,
       useFactory: (
         users: UserRepository,
-        terms: TermsService,
+        terms: ConsentService,
         sessions: SessionService,
         hasher: PasswordHasher,
         transactions: TransactionRunner,
@@ -160,7 +140,7 @@ type Config = ConfigService<EnvironmentVariables, true>;
         ),
       inject: [
         USER_REPOSITORY,
-        TermsService,
+        ConsentService,
         SessionService,
         PASSWORD_HASHER,
         TRANSACTION_RUNNER,
@@ -229,6 +209,36 @@ type Config = ConfigService<EnvironmentVariables, true>;
       ],
     },
     {
+      provide: ChangePasswordUseCase,
+      useFactory: (
+        users: UserRepository,
+        refreshTokens: RefreshTokenRepository,
+        links: PasswordLinkService,
+        sessions: SessionService,
+        hasher: PasswordHasher,
+        transactions: TransactionRunner,
+        clock: Clock,
+      ) =>
+        new ChangePasswordUseCase(
+          users,
+          refreshTokens,
+          links,
+          sessions,
+          hasher,
+          transactions,
+          clock,
+        ),
+      inject: [
+        USER_REPOSITORY,
+        REFRESH_TOKEN_REPOSITORY,
+        PasswordLinkService,
+        SessionService,
+        PASSWORD_HASHER,
+        TRANSACTION_RUNNER,
+        CLOCK,
+      ],
+    },
+    {
       provide: AuthenticateUseCase,
       useFactory: (accessTokens: AccessTokenPort, users: UserRepository) =>
         new AuthenticateUseCase(accessTokens, users),
@@ -284,9 +294,9 @@ type Config = ConfigService<EnvironmentVariables, true>;
     },
     {
       provide: ActivateAccountUseCase,
-      useFactory: (redeemer: PasswordLinkRedeemer, terms: TermsService) =>
+      useFactory: (redeemer: PasswordLinkRedeemer, terms: ConsentService) =>
         new ActivateAccountUseCase(redeemer, terms),
-      inject: [PasswordLinkRedeemer, TermsService],
+      inject: [PasswordLinkRedeemer, ConsentService],
     },
   ],
   exports: [AuthGuard, PasswordLinkService],

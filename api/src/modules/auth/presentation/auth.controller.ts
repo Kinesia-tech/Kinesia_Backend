@@ -38,13 +38,13 @@ import {
 } from '../../../shared/presentation/access.decorators.js';
 import { ErrorResponseDto } from '../../../shared/presentation/error-response.dto.js';
 import { MeDto } from '../../../shared/presentation/me.dto.js';
+import { STRICT_RATE_LIMIT } from '../../../shared/presentation/rate-limits.js';
 import { GetMeUseCase } from '../application/get-me.use-case.js';
 import { LoginUseCase } from '../application/login.use-case.js';
 import { LogoutUseCase } from '../application/logout.use-case.js';
 import { RefreshSessionUseCase } from '../application/refresh-session.use-case.js';
 import { RegisterUseCase } from '../application/register.use-case.js';
 import { RequestPasswordResetUseCase } from '../application/request-password-reset.use-case.js';
-import type { Session } from '../application/session.service.js';
 import {
   ActivateAccountUseCase,
   ResetPasswordUseCase,
@@ -61,12 +61,10 @@ import {
 import {
   REFRESH_COOKIE,
   refreshCookieOptions,
+  sendSession,
   SESSION_HTTP_SETTINGS,
   type SessionHttpSettings,
 } from './session-http.js';
-
-/** INSTRUCTIONS §13: login and recovery, per IP. Each route has its own counter. */
-export const STRICT_RATE_LIMIT = { default: { ttl: 60_000, limit: 5 } };
 
 /** Every recovery request takes this long, so sending an email does not show in the time. */
 export const FORGOT_PASSWORD_RESPONSE_MS = 2000;
@@ -118,7 +116,7 @@ export class AuthController {
       birthDate: body.birthDate,
       guardianDeclaration: body.guardianDeclaration ?? false,
     });
-    return this.respond(session, response);
+    return sendSession(session, response, this.http);
   }
 
   @Public()
@@ -138,7 +136,7 @@ export class AuthController {
     @Body() body: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponseDto> {
-    return this.respond(await this.loginUser.execute(body), response);
+    return sendSession(await this.loginUser.execute(body), response, this.http);
   }
 
   @Public()
@@ -159,7 +157,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponseDto> {
     const session = await this.refreshSession.execute(readCookie(request));
-    return this.respond(session, response);
+    return sendSession(session, response, this.http);
   }
 
   @Public()
@@ -250,15 +248,6 @@ export class AuthController {
   })
   async activate(@Body() body: ActivateAccountDto): Promise<void> {
     await this.activateAccount.execute(body);
-  }
-
-  private respond(session: Session, response: Response): AuthResponseDto {
-    response.cookie(
-      REFRESH_COOKIE,
-      session.refreshToken,
-      refreshCookieOptions(this.http),
-    );
-    return { accessToken: session.accessToken, user: session.user };
   }
 
   private clearCookie(response: Response): void {

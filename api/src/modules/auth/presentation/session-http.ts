@@ -1,4 +1,5 @@
-import type { CookieOptions } from 'express';
+import type { CookieOptions, Response } from 'express';
+import type { Session } from '../application/session.service.js';
 import { REFRESH_TOKEN_TTL_MS } from '../domain/refresh-token.js';
 
 export const SESSION_HTTP_SETTINGS = Symbol('SESSION_HTTP_SETTINGS');
@@ -23,4 +24,18 @@ export function refreshCookieOptions(
     path: REFRESH_COOKIE_PATH,
     maxAge: REFRESH_TOKEN_TTL_MS,
   };
+}
+
+/** The refresh token goes only in the cookie; the rest is the response body. */
+export function sendSession(
+  session: Session,
+  response: Response,
+  settings: SessionHttpSettings,
+): Pick<Session, 'accessToken' | 'user'> {
+  response.cookie(
+    REFRESH_COOKIE,
+    session.refreshToken,
+    refreshCookieOptions(settings),
+  );
+  return { accessToken: session.accessToken, user: session.user };
 }
