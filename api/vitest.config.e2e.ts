@@ -21,6 +21,12 @@ export default defineConfig({
       COOKIE_SAME_SITE: 'lax',
       COOKIE_SECURE: 'false',
       EMAIL_PROVIDER: 'console',
+      // Nothing listens there: tests that need files start their own local server.
+      STORAGE_ENDPOINT: 'http://127.0.0.1:9',
+      STORAGE_REGION: 'test',
+      STORAGE_BUCKET_NAME: 'test',
+      STORAGE_ACCESS_KEY_ID: 'test',
+      STORAGE_SECRET_ACCESS_KEY: 'test',
     },
   },
 });

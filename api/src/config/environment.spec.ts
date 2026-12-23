@@ -20,6 +20,11 @@ const valid = {
   COOKIE_SAME_SITE: 'lax',
   COOKIE_SECURE: 'false',
   EMAIL_PROVIDER: 'console',
+  STORAGE_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com',
+  STORAGE_REGION: 'us-west-004',
+  STORAGE_BUCKET_NAME: 'kinesia',
+  STORAGE_ACCESS_KEY_ID: 'id',
+  STORAGE_SECRET_ACCESS_KEY: 'secret',
 };
 const production = {
   ...valid,
@@ -85,6 +90,8 @@ describe('validateEnvironment', () => {
     [{ JWT_ACCESS_SECRET: EXAMPLE_JWT_ACCESS_SECRET }, 'JWT_ACCESS_SECRET'],
     [{ EMAIL_PROVIDER: 'console' }, 'EMAIL_PROVIDER'],
     [{ COOKIE_SECURE: 'false' }, 'COOKIE_SECURE'],
+    [{ STORAGE_BUCKET_NAME: 'replace-me' }, 'STORAGE_BUCKET_NAME'],
+    [{ STORAGE_ENDPOINT: 'http://localhost:9000' }, 'STORAGE_ENDPOINT'],
   ])('refuses %j in production only', (change, name) => {
     expect(problemsOf({ ...production, ...change })).toEqual([
       expect.stringContaining(name),
@@ -105,6 +112,22 @@ describe('validateEnvironment', () => {
     expect(
       problemsOf({ ...valid, EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'a@b.co' }),
     ).toEqual(['RESEND_API_KEY is required when EMAIL_PROVIDER is resend']);
+  });
+
+  it.each([
+    [
+      { STORAGE_ENDPOINT: 's3.us-west-004.backblazeb2.com' },
+      'STORAGE_ENDPOINT',
+    ],
+    [
+      { STORAGE_ENDPOINT: `${valid.STORAGE_ENDPOINT}/bucket` },
+      'STORAGE_ENDPOINT',
+    ],
+    [{ STORAGE_REGION: 'us-east-005' }, 'STORAGE_REGION'],
+  ])('detects a storage mistake in %j', (change, name) => {
+    expect(problemsOf({ ...valid, ...change })).toEqual([
+      expect.stringContaining(name),
+    ]);
   });
 
   it('needs a secure cookie for SameSite=None', () => {
