@@ -108,6 +108,9 @@ const boundariesConfig = {
               to: [
                 ...LAYERS.map((layer) => sameModule(layer)),
                 ...anyOf(
+                  // Other modules: their use cases and ports, never their adapters.
+                  'domain',
+                  'application',
                   'module-wiring',
                   'shared-wiring',
                   ...LAYERS.map((layer) => `shared-${layer}`),
@@ -149,7 +152,7 @@ const boundariesConfig = {
           {
             from: { element: { type: 'shared-wiring' } },
             allow: {
-              to: anyOf(...LAYERS.map((layer) => `shared-${layer}`)),
+              to: anyOf(...LAYERS.map((layer) => `shared-${layer}`), 'config'),
             },
           },
           {

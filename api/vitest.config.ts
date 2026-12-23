@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     root: './',
-    include: ['src/**/*.spec.ts', 'test/architecture/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'test/{architecture,unit}/**/*.spec.ts'],
     coverage: {
       provider: 'v8',
       // INSTRUCTIONS §14: at least 90 % in domain and application.

@@ -11,6 +11,7 @@ import {
   AllExceptionsFilter,
   type ErrorResponseBody,
 } from './all-exceptions.filter.js';
+import { DomainError } from '../domain/domain-error.js';
 import { ApiException } from './api-exception.js';
 
 function run(exception: unknown, url = '/api/v1/things?token=abc') {
@@ -63,6 +64,26 @@ describe('AllExceptionsFilter', () => {
       message: 'Este nivel aún está bloqueado.',
       details: null,
     });
+  });
+
+  it.each([
+    ['invalid', 400],
+    ['unauthorized', 401],
+    ['forbidden', 403],
+    ['not-found', 404],
+    ['conflict', 409],
+    ['unavailable', 503],
+  ] as const)('answers a %s domain error with %i', (kind, status) => {
+    const { statusCode, body } = run(
+      new DomainError(kind, 'SOME_CODE', 'Un mensaje.', { a: 1 }),
+    );
+    expect(statusCode).toBe(status);
+    expect(body).toMatchObject({
+      code: 'SOME_CODE',
+      message: 'Un mensaje.',
+      details: { a: 1 },
+    });
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('drops the query string from the path, since it may carry tokens', () => {

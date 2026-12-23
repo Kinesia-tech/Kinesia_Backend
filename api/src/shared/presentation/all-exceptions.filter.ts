@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { DomainError, type DomainErrorKind } from '../domain/domain-error.js';
 import { ApiException } from './api-exception.js';
 import { genericErrorFor } from './error-codes.js';
 
@@ -19,6 +20,15 @@ export interface ErrorResponseBody {
   timestamp: string;
 }
 
+const STATUS_BY_KIND: Record<DomainErrorKind, HttpStatus> = {
+  invalid: HttpStatus.BAD_REQUEST,
+  unauthorized: HttpStatus.UNAUTHORIZED,
+  forbidden: HttpStatus.FORBIDDEN,
+  'not-found': HttpStatus.NOT_FOUND,
+  conflict: HttpStatus.CONFLICT,
+  unavailable: HttpStatus.SERVICE_UNAVAILABLE,
+};
+
 /** Gives every error the shape of INSTRUCTIONS §5. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -30,7 +40,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = http.getResponse<Response>();
 
     const body = this.toBody(exception, request);
-    if (body.statusCode >= 500 && !(exception instanceof ApiException)) {
+    const expected =
+      exception instanceof ApiException || exception instanceof DomainError;
+    if (body.statusCode >= 500 && !expected) {
       this.logger.error(
         `Unhandled error on ${request.method} ${body.path}`,
         exception instanceof Error ? exception.stack : String(exception),
@@ -48,6 +60,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof ApiException) {
       return {
         statusCode: exception.getStatus(),
+        code: exception.code,
+        message: exception.message,
+        details: exception.details,
+        path,
+        timestamp,
+      };
+    }
+
+    if (exception instanceof DomainError) {
+      return {
+        statusCode: STATUS_BY_KIND[exception.kind],
         code: exception.code,
         message: exception.message,
         details: exception.details,

@@ -96,6 +96,11 @@ jobs:
           DATABASE_SSL: 'false'
           CORS_ORIGINS: http://localhost:5173
           SWAGGER_ENABLED: 'false'
+          JWT_ACCESS_SECRET: only-for-ci-only-for-ci-only-for-ci
+          FRONTEND_URL: http://localhost:5173
+          COOKIE_SAME_SITE: lax
+          COOKIE_SECURE: 'false'
+          EMAIL_PROVIDER: console
           ADMIN_EMAIL: admin@example.com
           ADMIN_PASSWORD: change-this-password
         run: |
