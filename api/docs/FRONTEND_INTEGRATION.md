@@ -67,6 +67,21 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `EMAIL_TAKEN`, `REQUEST_ALREADY_PENDING` | Mensaje |
 | `TOO_MANY_REQUESTS` | Pedir que espere |
 
+`details` de `VALIDATION_ERROR` es una lista con la ruta del campo, en notación de puntos si está anidado, y sus mensajes (DEC-41):
+
+```json
+{
+  "statusCode": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Los datos enviados no son válidos.",
+  "details": [{ "field": "role", "messages": ["Este campo no está permitido."] }],
+  "path": "/api/v1/auth/register",
+  "timestamp": "2026-12-23T15:00:00.000Z"
+}
+```
+
+Si un error no tiene un código propio, `code` es el genérico de su estado: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE` o `INTERNAL_ERROR`. En esos casos `details` es `null`.
+
 ---
 
 ## 3. Tipos
@@ -144,6 +159,12 @@ Las URL de archivos **vencen**. No las guardes: si un video falla por vencido, v
 ## 4. Endpoints
 
 Prefijo: `/api/v1`. **Acceso:** 🌐 público · 👤 con sesión · 🎓 estudiante de la clase · 👩‍🏫 profesor de la clase o colegio · 🏫 colegio · 🛡️ administrador general, que también puede usar los de 👩‍🏫 y 🏫.
+
+### Salud
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET /health` | 🌐 | → `{ "status": "ok", "database": "up" }`, o `503 SERVICE_UNAVAILABLE` con `details: { "database": "down" }`. No cuenta para el límite de intentos (DEC-42) |
 
 ### Sesión y cuenta
 

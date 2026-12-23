@@ -19,11 +19,17 @@ Key rules:
 Common commands (run inside `api/`):
 
 ```bash
-docker compose up -d        # PostgreSQL 16
-npm run start:dev
-npm run lint
+cp .env.example .env        # first time only
+docker compose up -d        # PostgreSQL 16 on host port 5433
+npm run start:dev           # http://localhost:3000/api/v1/health, Swagger at /api/docs
+npm run format:check
+npm run lint                # includes the layer boundaries (DEC-40)
 npm run typecheck
-npm test                    # unit tests
-npm run test:e2e            # needs PostgreSQL
+npm test                    # unit and architecture tests
+npm run test:cov            # fails under 90 % in domain and application
+npm run test:e2e            # integration and e2e, needs PostgreSQL
 npm run build
+npm run migration:generate -- <Name>
+npm run migration:run
+npm run migration:revert
 ```
