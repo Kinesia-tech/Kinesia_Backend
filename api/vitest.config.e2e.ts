@@ -1,0 +1,21 @@
+import { defineConfig } from 'vitest/config';
+
+// Integration and e2e tests need PostgreSQL: `docker compose up -d` locally, a service container in CI.
+export default defineConfig({
+  test: {
+    root: './',
+    include: ['test/e2e/**/*.e2e-spec.ts', 'test/integration/**/*.int-spec.ts'],
+    // The suites share one database.
+    fileParallelism: false,
+    env: {
+      NODE_ENV: 'test',
+      PORT: '3000',
+      DATABASE_URL:
+        process.env.TEST_DATABASE_URL ??
+        'postgresql://kinesia:kinesia@localhost:5433/kinesia_test',
+      DATABASE_SSL: 'false',
+      CORS_ORIGINS: 'http://localhost:5173',
+      SWAGGER_ENABLED: 'true',
+    },
+  },
+});
