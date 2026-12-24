@@ -87,3 +87,17 @@ jobs:
           npx typeorm -d dist/database/data-source.js migration:run
           npx typeorm -d dist/database/data-source.js migration:revert
           npx typeorm -d dist/database/data-source.js migration:run
+
+      - name: Seeds run twice
+        env:
+          NODE_ENV: development
+          PORT: '3000'
+          DATABASE_URL: postgresql://kinesia:kinesia@localhost:5432/kinesia_test
+          DATABASE_SSL: 'false'
+          CORS_ORIGINS: http://localhost:5173
+          SWAGGER_ENABLED: 'false'
+          ADMIN_EMAIL: admin@example.com
+          ADMIN_PASSWORD: change-this-password
+        run: |
+          node dist/database/seeds/run-seeds.js
+          node dist/database/seeds/run-seeds.js

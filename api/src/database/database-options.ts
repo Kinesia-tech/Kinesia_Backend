@@ -13,6 +13,9 @@ export function buildDatabaseOptions(
     type: 'postgres',
     url: settings.url,
     ssl: settings.ssl ? { rejectUnauthorized: true } : false,
+    // gen_random_uuid() is built into PostgreSQL 13+, so no extension is needed.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
     synchronize: false,
     migrationsRun: false,
     migrationsTableName: 'typeorm_migrations',

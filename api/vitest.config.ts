@@ -13,7 +13,8 @@ export default defineConfig({
         'src/shared/domain/**/*.ts',
         'src/shared/application/**/*.ts',
       ],
-      exclude: ['**/*.spec.ts'],
+      // Ports only declare interfaces and tokens; the integration tests exercise them.
+      exclude: ['**/*.spec.ts', '**/*.port.ts', '**/domain/*.repository.ts'],
       thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },
       reporter: ['text', 'html'],
     },
