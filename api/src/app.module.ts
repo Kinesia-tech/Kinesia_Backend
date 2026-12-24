@@ -8,11 +8,7 @@ import {
   validateEnvironment,
 } from './config/environment.js';
 import { buildDatabaseOptions } from './database/database-options.js';
-import { AuditModule } from './modules/audit/audit.module.js';
-import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
-import { LegalModule } from './modules/legal/legal.module.js';
-import { UsersModule } from './modules/users/users.module.js';
 
 export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
 
@@ -38,10 +34,6 @@ export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
     // In-memory counters, not shared between instances: accepted for the MVP (R-06).
     ThrottlerModule.forRoot([{ name: 'default', ...GENERAL_RATE_LIMIT }]),
     HealthModule,
-    UsersModule,
-    AuthModule,
-    LegalModule,
-    AuditModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

@@ -39,11 +39,7 @@ const boundariesConfig = {
         pattern: `src/shared/${layer}`,
         partialMatch: false,
       })),
-      // shared.module.ts. After the shared layers so they win.
-      { type: 'shared-wiring', pattern: 'src/shared', partialMatch: false },
       { type: 'config', pattern: 'src/config', partialMatch: false },
-      // Command-line seeds start the application, so they come before 'database'.
-      { type: 'seeds', pattern: 'src/database/seeds', partialMatch: false },
       { type: 'database', pattern: 'src/database', partialMatch: false },
       // main.ts, app.module.ts and app.setup.ts. Must stay last: it matches everything under src.
       { type: 'app', pattern: 'src', partialMatch: false },
@@ -109,7 +105,6 @@ const boundariesConfig = {
                 ...LAYERS.map((layer) => sameModule(layer)),
                 ...anyOf(
                   'module-wiring',
-                  'shared-wiring',
                   ...LAYERS.map((layer) => `shared-${layer}`),
                   'config',
                   'database',
@@ -143,26 +138,6 @@ const boundariesConfig = {
                 'shared-domain',
                 'shared-application',
                 'shared-presentation',
-              ),
-            },
-          },
-          {
-            from: { element: { type: 'shared-wiring' } },
-            allow: {
-              to: anyOf(...LAYERS.map((layer) => `shared-${layer}`)),
-            },
-          },
-          {
-            // Seeds are an entry point, like presentation: use cases only, never infrastructure.
-            from: { element: { type: 'seeds' } },
-            allow: {
-              to: anyOf(
-                'seeds',
-                'app',
-                'application',
-                'domain',
-                'shared-domain',
-                'config',
               ),
             },
           },

@@ -32,5 +32,4 @@ npm run build
 npm run migration:generate -- <Name>
 npm run migration:run
 npm run migration:revert
-npm run seed                # admin and legal; one of them: npm run seed -- legal
 ```

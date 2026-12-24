@@ -217,8 +217,6 @@ Rama: `feature/stage-12-deployment`
 
 **Antes de empezar, pregunta al encargado por PEN-01, PEN-02, PEN-04 y PEN-10.**
 
-**PEN-09 bloquea la publicación:** mientras los textos legales tengan espacios entre corchetes, en producción no hay documento vigente y el registro no funciona (DEC-45).
-
 **Tareas** (I§16)
 1. Preparar `deploy-manifest.json`, el script de empaquetado y la configuración de Amplify para un proyecto en la subcarpeta `api/`. Consulta la documentación vigente de AWS.
 2. Ejecutar el paquete localmente, fuera del repositorio, y comprobar su tamaño.
