@@ -16,6 +16,11 @@ export default defineConfig({
       DATABASE_SSL: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       SWAGGER_ENABLED: 'true',
+      JWT_ACCESS_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      FRONTEND_URL: 'http://localhost:5173',
+      COOKIE_SAME_SITE: 'lax',
+      COOKIE_SECURE: 'false',
+      EMAIL_PROVIDER: 'console',
     },
   },
 });

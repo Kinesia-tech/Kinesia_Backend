@@ -2,11 +2,14 @@ import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Max,
   Min,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -15,6 +18,10 @@ export enum NodeEnvironment {
   Test = 'test',
   Production = 'production',
 }
+
+/** Value of .env.example: rejected in production. */
+export const EXAMPLE_JWT_ACCESS_SECRET =
+  'change-this-secret-use-32-random-characters';
 
 const toBoolean = ({ value }: { value: unknown }): unknown => {
   if (value === 'true') return true;
@@ -50,6 +57,49 @@ export class EnvironmentVariables {
   @Transform(toBoolean)
   @IsBoolean()
   SWAGGER_ENABLED: boolean;
+
+  @IsString()
+  @MinLength(32)
+  JWT_ACCESS_SECRET: string;
+
+  @IsString()
+  @IsNotEmpty()
+  FRONTEND_URL: string;
+
+  @IsIn(['lax', 'none'])
+  COOKIE_SAME_SITE: 'lax' | 'none';
+
+  @Transform(toBoolean)
+  @IsBoolean()
+  COOKIE_SECURE: boolean;
+
+  @IsIn(['console', 'smtp', 'resend'])
+  EMAIL_PROVIDER: 'console' | 'smtp' | 'resend';
+
+  // Required only by some providers: see findConflicts.
+  @IsOptional()
+  @IsString()
+  EMAIL_FROM?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_HOST?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_PORT?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY?: string;
 }
 
 export class EnvironmentValidationError extends Error {
@@ -101,6 +151,50 @@ export function parseCorsOrigins(value: string): string[] {
   return origins;
 }
 
+const PROVIDER_VARIABLES = {
+  console: [],
+  smtp: ['EMAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD'],
+  resend: ['EMAIL_FROM', 'RESEND_API_KEY'],
+} as const;
+
+/** Rules that involve more than one variable. */
+function findConflicts(env: EnvironmentVariables): string[] {
+  const problems: string[] = [];
+  for (const name of PROVIDER_VARIABLES[env.EMAIL_PROVIDER]) {
+    if (!env[name]) {
+      problems.push(
+        `${name} is required when EMAIL_PROVIDER is ${env.EMAIL_PROVIDER}`,
+      );
+    }
+  }
+  if (env.EMAIL_PROVIDER === 'smtp' && !/^\d{1,5}$/.test(env.SMTP_PORT ?? '')) {
+    problems.push('SMTP_PORT is invalid');
+  }
+  if (!URL.canParse(env.FRONTEND_URL)) {
+    problems.push('FRONTEND_URL is invalid');
+  } else if (new URL(env.FRONTEND_URL).origin !== env.FRONTEND_URL) {
+    problems.push('FRONTEND_URL must not have a path or trailing slash');
+  }
+  if (env.COOKIE_SAME_SITE === 'none' && !env.COOKIE_SECURE) {
+    // Browsers discard the cookie otherwise.
+    problems.push('COOKIE_SECURE must be true when COOKIE_SAME_SITE is none');
+  }
+  if (env.NODE_ENV === NodeEnvironment.Production) {
+    if (env.JWT_ACCESS_SECRET === EXAMPLE_JWT_ACCESS_SECRET) {
+      problems.push(
+        'JWT_ACCESS_SECRET must not be the example value in production',
+      );
+    }
+    if (env.EMAIL_PROVIDER === 'console') {
+      problems.push('EMAIL_PROVIDER must not be console in production');
+    }
+    if (!env.COOKIE_SECURE) {
+      problems.push('COOKIE_SECURE must be true in production');
+    }
+  }
+  return problems;
+}
+
 /** Used by ConfigModule: the application refuses to start when this throws. */
 export function validateEnvironment(
   config: Record<string, unknown>,
@@ -120,5 +214,7 @@ export function validateEnvironment(
   }
 
   parseCorsOrigins(environment.CORS_ORIGINS);
+  const conflicts = findConflicts(environment);
+  if (conflicts.length > 0) throw new EnvironmentValidationError(conflicts);
   return environment;
 }

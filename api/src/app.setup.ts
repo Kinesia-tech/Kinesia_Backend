@@ -1,6 +1,7 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import {
   type EnvironmentVariables,
@@ -19,6 +20,7 @@ export function configureApp(app: INestApplication): void {
 
   app.setGlobalPrefix(API_PREFIX);
   app.use(helmet());
+  app.use(cookieParser());
   app.enableCors({
     origin: parseCorsOrigins(config.get('CORS_ORIGINS', { infer: true })),
     // The refresh token travels in an httpOnly cookie (INSTRUCTIONS §6).
@@ -29,6 +31,8 @@ export function configureApp(app: INestApplication): void {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      // One message per field: the user fixes them one at a time.
+      stopAtFirstError: true,
       exceptionFactory: validationExceptionFactory,
     }),
   );
@@ -42,6 +46,11 @@ export function configureApp(app: INestApplication): void {
         .setDescription('Core backend of Kinesia')
         .setVersion('0.1.0')
         .addBearerAuth()
+        .addCookieAuth(
+          'kinesia_rt',
+          { type: 'apiKey', in: 'cookie' },
+          'kinesia_rt',
+        )
         .build(),
     );
     SwaggerModule.setup(SWAGGER_PATH, app, document);

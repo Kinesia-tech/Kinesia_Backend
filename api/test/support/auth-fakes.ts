@@ -1,0 +1,248 @@
+import { randomUUID } from 'node:crypto';
+import { AuditService } from '../../src/modules/audit/application/audit.service.js';
+import type { AuditEntry } from '../../src/modules/audit/domain/audit-entry.js';
+import { AuthenticateUseCase } from '../../src/modules/auth/application/authenticate.use-case.js';
+import { GetMeUseCase } from '../../src/modules/auth/application/get-me.use-case.js';
+import { LoginUseCase } from '../../src/modules/auth/application/login.use-case.js';
+import { LogoutUseCase } from '../../src/modules/auth/application/logout.use-case.js';
+import { PasswordLinkService } from '../../src/modules/auth/application/password-link.service.js';
+import { RefreshSessionUseCase } from '../../src/modules/auth/application/refresh-session.use-case.js';
+import { RegisterUseCase } from '../../src/modules/auth/application/register.use-case.js';
+import { RequestPasswordResetUseCase } from '../../src/modules/auth/application/request-password-reset.use-case.js';
+import { SessionService } from '../../src/modules/auth/application/session.service.js';
+import {
+  ActivateAccountUseCase,
+  PasswordLinkRedeemer,
+  ResetPasswordUseCase,
+} from '../../src/modules/auth/application/set-password.use-cases.js';
+import type { PasswordTokenRepository } from '../../src/modules/auth/domain/password-token.repository.js';
+import type { PasswordToken } from '../../src/modules/auth/domain/password-token.js';
+import type { RefreshTokenRepository } from '../../src/modules/auth/domain/refresh-token.repository.js';
+import type { RefreshToken } from '../../src/modules/auth/domain/refresh-token.js';
+import { TermsService } from '../../src/modules/legal/application/terms.service.js';
+import type { LegalConsent } from '../../src/modules/legal/domain/legal-consent.js';
+import {
+  type LegalDocument,
+  LegalDocumentType,
+} from '../../src/modules/legal/domain/legal-document.js';
+import { GetMyProfileUseCase } from '../../src/modules/users/application/get-my-profile.use-case.js';
+import type { UserRepository } from '../../src/modules/users/domain/user.repository.js';
+import {
+  EmailTakenError,
+  normalizeEmail,
+  type User,
+  UserStatus,
+} from '../../src/modules/users/domain/user.js';
+import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
+
+const find = <T>(rows: T[], test: (row: T) => boolean) =>
+  Promise.resolve(rows.find(test) ?? null);
+const base = () => ({ id: randomUUID(), createdAt: new Date() });
+
+/** Every auth use case over in-memory ports. Real concurrency is tested against PostgreSQL. */
+export function createAuthFakes() {
+  const clock = {
+    time: new Date('2026-12-23T15:00:00Z'),
+    now: () => clock.time,
+    advance: (ms: number) => {
+      clock.time = new Date(clock.time.getTime() + ms);
+    },
+  };
+  const db = {
+    users: [] as User[],
+    refresh: [] as RefreshToken[],
+    password: [] as PasswordToken[],
+    consents: [] as LegalConsent[],
+    documents: [] as LegalDocument[],
+    audit: [] as AuditEntry[],
+  };
+  const emails: EmailMessage[] = [];
+  const verified: string[] = [];
+
+  const users: UserRepository = {
+    create: (input) => {
+      const email = normalizeEmail(input.email);
+      if (db.users.some((user) => user.email === email)) {
+        return Promise.reject(new EmailTakenError());
+      }
+      const user: User = {
+        ...base(),
+        ...input,
+        email,
+        phone: null,
+        avatarKey: null,
+        status: UserStatus.Active,
+        deletedAt: null,
+        updatedAt: new Date(),
+      };
+      db.users.push(user);
+      return Promise.resolve({ ...user });
+    },
+    findById: (id) => find(db.users, (user) => user.id === id),
+    findByEmail: async (email) => {
+      const user = await find(
+        db.users,
+        (row) => row.email === normalizeEmail(email),
+      );
+      return user && { ...user };
+    },
+    lockById: (id) => find(db.users, (user) => user.id === id),
+    updatePasswordHash: (id, passwordHash) => {
+      for (const user of db.users) {
+        if (user.id === id) user.passwordHash = passwordHash;
+      }
+      return Promise.resolve();
+    },
+  };
+  const revoke = (test: (row: RefreshToken) => boolean, at: Date) => {
+    for (const row of db.refresh) if (test(row)) row.revokedAt ??= at;
+    return Promise.resolve();
+  };
+  const refreshTokens: RefreshTokenRepository = {
+    create: (input) => {
+      const row = { ...base(), ...input, rotatedAt: null, revokedAt: null };
+      db.refresh.push(row);
+      return Promise.resolve(row);
+    },
+    findByTokenHash: (hash) => find(db.refresh, (r) => r.tokenHash === hash),
+    markRotated: (id, at) => {
+      for (const row of db.refresh) if (row.id === id) row.rotatedAt = at;
+      return Promise.resolve();
+    },
+    revokeFamily: (familyId, at) => revoke((r) => r.familyId === familyId, at),
+    revokeAllOfUser: (userId, at) => revoke((r) => r.userId === userId, at),
+  };
+  const passwordTokens: PasswordTokenRepository = {
+    create: (input) => {
+      const row = { ...base(), ...input, usedAt: null };
+      db.password.push(row);
+      return Promise.resolve(row);
+    },
+    findByTokenHash: (hash) => find(db.password, (r) => r.tokenHash === hash),
+    useAllOfUser: (userId, at) => {
+      for (const row of db.password) {
+        if (row.userId === userId) row.usedAt ??= at;
+      }
+      return Promise.resolve();
+    },
+  };
+  const documents = {
+    findCurrent: (type: LegalDocumentType) =>
+      find(db.documents, (row) => row.type === type),
+    create: () => Promise.reject(new Error('unused')),
+    updateUnpublished: () => Promise.reject(new Error('unused')),
+    findByTypeAndVersion: () => Promise.reject(new Error('unused')),
+  };
+  const consents = {
+    create: (input: Omit<LegalConsent, 'id' | 'createdAt' | 'revokedAt'>) => {
+      const row = { ...base(), ...input, revokedAt: null };
+      db.consents.push(row);
+      return Promise.resolve(row);
+    },
+    findActive: (userId: string, documentId: string) =>
+      find(
+        db.consents,
+        (row) =>
+          row.userId === userId &&
+          row.documentId === documentId &&
+          !row.revokedAt,
+      ),
+  };
+  const hasher = {
+    hash: (plain: string) => Promise.resolve(`hash:${plain}`),
+    verify: (hash: string, plain: string) => {
+      verified.push(hash);
+      return Promise.resolve(hash === `hash:${plain}`);
+    },
+  };
+  const accessTokens = {
+    sign: ({ userId }: { userId: string }) =>
+      Promise.resolve(`access:${userId}`),
+    verify: (token: string) =>
+      Promise.resolve(
+        token.startsWith('access:') ? { userId: token.slice(7) } : null,
+      ),
+  };
+  const transactions = { run: <T>(work: () => Promise<T>) => work() };
+  const emailSender = {
+    send: (message: EmailMessage) => {
+      emails.push(message);
+      return Promise.resolve(true);
+    },
+  };
+
+  const publish = (type: LegalDocumentType): LegalDocument => {
+    const document: LegalDocument = {
+      ...base(),
+      type,
+      version: '1.0',
+      title: 'Documento',
+      body: 'Texto',
+      publishedAt: clock.now(),
+      updatedAt: clock.now(),
+    };
+    db.documents.push(document);
+    return document;
+  };
+
+  const audit = new AuditService({
+    append: (entry) => {
+      db.audit.push(entry);
+      return Promise.resolve();
+    },
+  });
+  const terms = new TermsService(documents, consents, audit, clock);
+  const profiles = new GetMyProfileUseCase(documents, consents);
+  const sessions = new SessionService(
+    refreshTokens,
+    accessTokens,
+    profiles,
+    clock,
+  );
+  const links = new PasswordLinkService(
+    passwordTokens,
+    clock,
+    'https://app.example.com',
+  );
+  const redeemer = new PasswordLinkRedeemer(
+    users,
+    links,
+    refreshTokens,
+    hasher,
+    transactions,
+    clock,
+  );
+
+  return {
+    clock,
+    db,
+    emails,
+    verified,
+    publish,
+    links,
+    terms,
+    documents,
+    register: new RegisterUseCase(
+      users,
+      terms,
+      sessions,
+      hasher,
+      transactions,
+      clock,
+    ),
+    login: new LoginUseCase(users, sessions, hasher, transactions, 'decoy'),
+    refresh: new RefreshSessionUseCase(
+      users,
+      refreshTokens,
+      sessions,
+      transactions,
+      clock,
+    ),
+    logout: new LogoutUseCase(users, refreshTokens, transactions, clock),
+    authenticate: new AuthenticateUseCase(accessTokens, users),
+    getMe: new GetMeUseCase(users, profiles),
+    requestReset: new RequestPasswordResetUseCase(users, links, emailSender),
+    reset: new ResetPasswordUseCase(redeemer),
+    activate: new ActivateAccountUseCase(redeemer, terms),
+  };
+}

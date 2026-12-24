@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   EnvironmentValidationError,
+  EXAMPLE_JWT_ACCESS_SECRET,
   NodeEnvironment,
   parseCorsOrigins,
   validateEnvironment,
@@ -13,6 +15,19 @@ const valid = {
   DATABASE_SSL: 'false',
   CORS_ORIGINS: 'http://localhost:5173',
   SWAGGER_ENABLED: 'true',
+  JWT_ACCESS_SECRET: 'a-private-secret-with-more-than-32-characters',
+  FRONTEND_URL: 'http://localhost:5173',
+  COOKIE_SAME_SITE: 'lax',
+  COOKIE_SECURE: 'false',
+  EMAIL_PROVIDER: 'console',
+};
+const production = {
+  ...valid,
+  NODE_ENV: 'production',
+  COOKIE_SECURE: 'true',
+  EMAIL_PROVIDER: 'resend',
+  EMAIL_FROM: 'kinesia@example.com',
+  RESEND_API_KEY: 'key',
 };
 
 function problemsOf(config: Record<string, unknown>): string[] {
@@ -52,10 +67,57 @@ describe('validateEnvironment', () => {
     ['PORT', '70000'],
     ['DATABASE_SSL', 'yes'],
     ['SWAGGER_ENABLED', '1'],
+    ['JWT_ACCESS_SECRET', 'short'],
+    ['FRONTEND_URL', 'localhost'],
+    ['COOKIE_SAME_SITE', 'strict'],
+    ['EMAIL_PROVIDER', 'gmail'],
   ])('fails when %s is %s', (name, value) => {
     expect(problemsOf({ ...valid, [name]: value })).toContain(
       `${name} is invalid`,
     );
+  });
+
+  it('accepts a complete production environment', () => {
+    expect(problemsOf(production)).toEqual([]);
+  });
+
+  it.each([
+    [{ JWT_ACCESS_SECRET: EXAMPLE_JWT_ACCESS_SECRET }, 'JWT_ACCESS_SECRET'],
+    [{ EMAIL_PROVIDER: 'console' }, 'EMAIL_PROVIDER'],
+    [{ COOKIE_SECURE: 'false' }, 'COOKIE_SECURE'],
+  ])('refuses %j in production only', (change, name) => {
+    expect(problemsOf({ ...production, ...change })).toEqual([
+      expect.stringContaining(name),
+    ]);
+    expect(problemsOf({ ...valid, ...change })).toEqual([]);
+  });
+
+  it('knows the secret published in .env.example', () => {
+    const example = readFileSync(
+      new URL('../../.env.example', import.meta.url),
+      'utf8',
+    );
+    expect(example).toContain(`JWT_ACCESS_SECRET=${EXAMPLE_JWT_ACCESS_SECRET}`);
+  });
+
+  it('needs the variables of the chosen email provider', () => {
+    expect(problemsOf({ ...valid, EMAIL_PROVIDER: 'smtp' })).toHaveLength(6);
+    expect(
+      problemsOf({ ...valid, EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'a@b.co' }),
+    ).toEqual(['RESEND_API_KEY is required when EMAIL_PROVIDER is resend']);
+  });
+
+  it('needs a secure cookie for SameSite=None', () => {
+    expect(problemsOf({ ...valid, COOKIE_SAME_SITE: 'none' })).toHaveLength(1);
+    expect(
+      problemsOf({ ...valid, COOKIE_SAME_SITE: 'none', COOKIE_SECURE: 'true' }),
+    ).toEqual([]);
+  });
+
+  it('rejects a frontend URL with a trailing slash', () => {
+    expect(
+      problemsOf({ ...valid, FRONTEND_URL: 'http://localhost:5173/' }),
+    ).toHaveLength(1);
   });
 
   it('never echoes values in its messages, since they may be secrets', () => {

@@ -11,6 +11,12 @@ import { IsString } from 'class-validator';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
+import {
+  AdminOnly,
+  type AuthenticatedUser,
+  CurrentUser,
+  Public,
+} from '../../src/shared/presentation/access.decorators.js';
 import { PaginationQueryDto } from '../../src/shared/presentation/pagination-query.dto.js';
 
 export class ProbeBodyDto {
@@ -21,14 +27,27 @@ export class ProbeBodyDto {
 /** Test-only routes that exercise the global pipe, filter and rate limit before real endpoints exist. */
 @Controller('probe')
 export class ProbeController {
+  @Public()
   @Post()
   create(@Body() body: ProbeBodyDto): ProbeBodyDto {
     return body;
   }
 
+  @Public()
   @Get()
   list(@Query() query: PaginationQueryDto): PaginationQueryDto {
     return query;
+  }
+
+  @Get('private')
+  whoAmI(@CurrentUser() user: AuthenticatedUser): AuthenticatedUser {
+    return user;
+  }
+
+  @AdminOnly()
+  @Get('admin')
+  adminOnly(): { ok: true } {
+    return { ok: true };
   }
 }
 

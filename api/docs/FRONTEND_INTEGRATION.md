@@ -51,6 +51,10 @@ Regla de reescritura en Amplify: origen `/api/<*>`, destino `https://<api>/api/<
 5. Si el refresh falla, limpia la sesión y ve a login.
 6. Un **403 no se resuelve con refresh**. Revisa `code`.
 
+`/auth/refresh` y `/auth/logout` exigen que el `Origin` esté en `CORS_ORIGINS`. El navegador lo envía solo; si usas otro puerto o dominio, pide que lo agreguen (DEC-50).
+
+Cada refresh cambia la cookie. Dos pestañas pueden hacerlo a la vez (10 segundos de tolerancia); después, reutilizar una cookie anterior cierra esa sesión. Tras `logout-all` o un cambio de contraseña, un `accessToken` ya emitido sirve hasta vencer (máximo 15 minutos): bórralo de la memoria.
+
 ### Errores
 
 Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. Usa `code` para decidir y `message` para mostrar.
@@ -60,6 +64,10 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `VALIDATION_ERROR` | Mostrar `details` por campo |
 | `INVALID_CREDENTIALS` | Mensaje en el login |
 | `ACCOUNT_SUSPENDED`, `ACCOUNT_BANNED` | Cerrar sesión y explicar |
+| `GUARDIAN_DECLARATION_REQUIRED` | Mostrar la casilla del representante legal |
+| `INVALID_OR_EXPIRED_LINK` | Ofrecer pedir otro enlace |
+| `TERMS_NOT_AVAILABLE` | "Registro disponible pronto" |
+| `ORIGIN_NOT_ALLOWED` | Error de configuración: avisar al encargado del backend |
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
@@ -123,6 +131,15 @@ interface Membership {
 }
 
 interface AuthResponse { accessToken: string; user: Me }
+
+interface LegalDocument {
+  id: string
+  type: 'TERMS_AND_PRIVACY' | 'CAMERA'
+  version: string
+  title: string
+  body: string                // Markdown
+  publishedAt: string
+}
 
 interface Content {
   id: string
@@ -198,7 +215,15 @@ Registro:
 }
 ```
 
+Todos los campos son obligatorios, salvo `guardianDeclaration`. Contraseña: de 8 a 128 caracteres. `birthDate` no puede ser futura; "hoy" es la fecha de Colombia.
+
 `guardianDeclaration` es obligatorio y verdadero si la persona es menor de 18. Muestra la casilla según la fecha; el servidor lo vuelve a comprobar.
+
+`GET /auth/me` devuelve por ahora `memberships: []` y `avatarUrl: null`; se completan en las etapas 4 y 3.
+
+`/auth/forgot-password` tarda siempre unos 2 segundos: muestra un indicador de carga. `/auth/reset-password` y `/auth/activate` no inician sesión: lleva a la persona al login.
+
+Login, recuperación y los dos enlaces permiten 5 intentos por minuto cada uno.
 
 Rutas del frontend que usarán los correos: `/reset-password?token=…` y `/activate?token=…`.
 
@@ -206,7 +231,7 @@ Rutas del frontend que usarán los correos: `/reset-password?token=…` y `/acti
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
-| `GET /legal/documents/current` | 🌐 | → documentos vigentes, en Markdown |
+| `GET /legal/documents/current` | 🌐 | → `LegalDocument[]`: el vigente de cada tipo |
 | `POST /legal/consents/camera` | 👤 | `{ documentId }` → `201` |
 | `DELETE /legal/consents/camera` | 👤 | → `204` |
 
@@ -381,6 +406,8 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 ### Cámara
 
 `POST /recognition/evaluate` y `GET /recognition/status`. Ver `RECOGNITION_CONTRACT.md`.
+
+El aviso de cámara es el documento `CAMERA` de `GET /legal/documents/current`. Debajo del texto van dos botones: **Acepto usar la cámara** · **Ahora no**.
 
 Si `isSimulated` es `true`, muestra "Resultado de prueba": **no es una evaluación real**.
 

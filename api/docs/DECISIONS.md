@@ -70,6 +70,17 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-41 | `details` de `VALIDATION_ERROR` es `[{ "field": "email", "messages": ["…"] }]`, con la ruta del campo anidado en notación de puntos. Códigos genéricos por estado: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE` e `INTERNAL_ERROR` | El frontend necesita una forma fija para mostrar errores por campo | 🔧 |
 | DEC-42 | `GET /api/v1/health` responde `200 { "status": "ok", "database": "up" }`, o `503 SERVICE_UNAVAILABLE` con el formato de error si la base no responde. No cuenta para el límite de intentos | Los sondeos deben distinguir un servidor sano de uno sin base, sin ser bloqueados | 🔧 |
 | DEC-43 | Node.js 22: `engines` `^22.12.0` sin bloquear la instalación, `.nvmrc` con 22 y CI con Node 22 | Es la versión de I§3; quien desarrolla con una versión más nueva no queda bloqueado | 🔧 |
+| DEC-44 | Cada DTO declara sus mensajes de validación en español. Los textos comunes viven en `shared/presentation/validation-messages.ts` y se reutilizan | class-validator escribe en inglés, y `details` se muestra a los usuarios | 🔧 |
+| DEC-45 | El seed `legal` publica la versión fuera de producción. En producción la carga **sin publicar** mientras tenga espacios entre corchetes. Una versión nunca publicada se puede corregir; desde que se publica es inmutable, y un cambio exige una versión nueva | Nadie debe aceptar un texto incompleto, y se puede completar la v1.0 sin crear una v1.1. Ver PEN-09 | 🔧 |
+| DEC-46 | El correo se normaliza a minúsculas en el código, y la base exige `email = lower(email)` además de ser único | Ni un error del código puede crear dos cuentas que solo cambien en mayúsculas | 🔧 |
+| DEC-47 | `audit_logs` es de solo agregar: el puerto no ofrece editar ni borrar, y un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE`. Los datos sensibles de `metadata` se ocultan antes de guardar | La auditoría no sirve si se puede alterar | 🔧 |
+| DEC-48 | Las contraseñas se protegen con argon2id detrás del puerto `PasswordHasher`, en `shared/`. Las llaves foráneas entre módulos se declaran con el nombre de la tabla, sin importar la entidad del otro módulo | Lo usan el seed y la etapa 2, y cambiar a `bcryptjs` tocaría un solo archivo. Mantiene DEC-40 | 🔧 |
+| DEC-49 | Toda ruta exige sesión salvo que se marque como pública. El rol de administrador se lee de la base en cada petición, no del token | Olvidar una marca deja la ruta cerrada, no abierta. Quitar el rol tiene efecto inmediato | 🔧 |
+| DEC-50 | `refresh` y `logout` exigen un `Origin` incluido en `CORS_ORIGINS`: si falta o es otro, `403 ORIGIN_NOT_ALLOWED`. Los cambios de sesión de una misma persona se procesan de a uno, bloqueando su fila | Con `SameSite=None` otro sitio podría enviar la cookie. Sin el bloqueo, un token nuevo podría escapar de una revocación simultánea | 🔧 |
+| DEC-51 | El login siempre verifica una contraseña, aunque el correo no exista. La solicitud de recuperación responde siempre a los 2 segundos y envía el correo aparte | El tiempo de respuesta no revela qué correos están registrados | 🔧 |
+| DEC-52 | Una cuenta `DELETED` se comporta como inexistente: `401`, sin un código propio. Un enlace inválido, usado, vencido o de otro tipo da siempre `400 INVALID_OR_EXPIRED_LINK`. Una cuenta sin activar no recibe enlaces de recuperación | No revela información, y nadie se salta la aceptación de términos de la activación | 🔧 |
+| DEC-53 | Los errores esperados son `DomainError` (tipo, código y mensaje), sin conocer HTTP; el filtro global elige el estado. Sin términos publicados, el registro y la activación dan `503 TERMS_NOT_AVAILABLE` | `domain` y `application` siguen sin depender de NestJS (DEC-40) | 🔧 |
+| DEC-54 | Contraseña de 8 a 128 caracteres. Fecha de nacimiento con máximo 120 años de antigüedad | Proteger una contraseña enorme sobrecargaría el servidor. Un año mal escrito no es una fecha real | 🔧 |
 
 ---
 
@@ -87,7 +98,7 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | PEN-08 | Pasar los videos de Google Drive a Backblaze | Quien crea los videos | Desde la etapa 6 | Se cargan desde la aplicación |
 | PEN-09 | Revisar los textos legales y completar los datos del responsable | Yaila y docente | Antes de publicar | Borrador v1.0 |
 | PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
-| PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | Ya | Se construye desde cero |
+| PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | **Resuelto** (2026-12-23) | No existe en ninguna rama; se construye desde cero |
 | PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están |
 
 ---
