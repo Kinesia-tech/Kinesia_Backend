@@ -1,0 +1,409 @@
+# Guía de integración para el frontend
+
+Contrato entre `Kinesia_Frontend` y la API de NestJS, para el equipo y sus agentes de IA.
+
+**Estado:** contrato de diseño. Cada etapa del backend confirma su parte y, cuando la API esté corriendo, el detalle exacto está en `/api/docs`. Si algo no coincide, avisa al encargado del backend antes de adaptarlo por tu cuenta.
+
+---
+
+## 1. Lo que cambia en el frontend
+
+Comparado con `feat/frontend-spa-layered-architecture` (commit `5baea80`).
+
+| Hoy en el frontend | Con la API | Qué hacer |
+|---|---|---|
+| `AppUser.role` único | `platformRole` + lista de `memberships` | Agregar un selector de espacio: personal o cada colegio |
+| Rutas por un solo rol | El rol depende del espacio elegido | Adaptar `RoleGuard` |
+| Contraseñas y sesión en `localStorage` | Token en memoria y cookie httpOnly | Eliminar `kinesia:v1:accounts` y `kinesia:v1:session` |
+| `name` | `firstName`, `lastName` | Actualizar registro y perfil |
+| Registro con `level` | Todos empiezan en básico | Quitar el campo |
+| Registro sin edad ni términos | `birthDate`, `acceptTerms`, `guardianDeclaration` | Agregar los campos |
+| `Course` con `lessons` | `Level` → `Category` → `Content` | "Primeros saludos" o "Familia" son categorías |
+| Cursos de staff `LSC-` | Clases `CLS-` | Llamarlas "clases" |
+| Códigos `COL-`, `ADM-` | `INS-`; toda persona usa `KIN-` | Ajustar |
+| `basic`, `Principiante`, `Básico` | `BASIC`, `INTERMEDIATE`, `ADVANCED` | Un solo mapa de etiquetas |
+| Vincular estudiante por código | El estudiante solicita y el profesor aprueba | Cambiar la pantalla y agregar solicitudes |
+| Códigos fijos `KIN-P284A`, `COL-3812` | IDs de la membresía activa | Eliminarlos |
+| Memoria con 6 parejas | 7 parejas | Ajustar la cuadrícula a 14 cartas |
+| Juegos de 8 o 5 preguntas, corregidos en el navegador | 7 preguntas, corregidas por la API | Quitar la lógica de corrección |
+| `ProgressRepository.saveHistory` | La API registra el progreso | Quitar la escritura; solo consultar |
+| `cameraConsentAccepted: true` por defecto | El consentimiento inicia **sin aceptar** | Pedirlo antes de encender la cámara |
+| Subtítulos y velocidad del video | Siguen en `localStorage` | Sin cambios |
+| `VITE_API_URL` con puerto 8000 | Puerto 3000 | 8000 es Python, que nunca se llama desde el navegador |
+
+---
+
+## 2. Conexión y sesión
+
+| Entorno | `VITE_API_URL` |
+|---|---|
+| Local | `http://localhost:3000` |
+| Producción | La misma dirección del frontend, con la regla de Amplify |
+
+Regla de reescritura en Amplify: origen `/api/<*>`, destino `https://<api>/api/<*>`, tipo `200`. Debe ir **antes** de la regla de la SPA. Sin ella, Safari puede bloquear la cookie y la sesión se pierde al recargar.
+
+### Flujo
+
+1. `POST /auth/login` o `/auth/register` devuelve `accessToken` y crea la cookie.
+2. Guarda `accessToken` **en memoria** y envíalo como `Authorization: Bearer`.
+3. Al abrir o recargar la aplicación, llama `POST /auth/refresh` con `withCredentials: true`. Si da 401, no hay sesión.
+4. Si una petición da 401, haz **un solo** refresh compartido entre las peticiones en curso y repítelas una vez.
+5. Si el refresh falla, limpia la sesión y ve a login.
+6. Un **403 no se resuelve con refresh**. Revisa `code`.
+
+### Errores
+
+Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. Usa `code` para decidir y `message` para mostrar.
+
+| `code` | Qué hacer |
+|---|---|
+| `VALIDATION_ERROR` | Mostrar `details` por campo |
+| `INVALID_CREDENTIALS` | Mensaje en el login |
+| `ACCOUNT_SUSPENDED`, `ACCOUNT_BANNED` | Cerrar sesión y explicar |
+| `INSTITUTION_SUSPENDED` | Volver al espacio personal |
+| `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
+| `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
+| `CAMERA_CONSENT_REQUIRED` | Abrir el aviso de cámara |
+| `EMAIL_TAKEN`, `REQUEST_ALREADY_PENDING` | Mensaje |
+| `TOO_MANY_REQUESTS` | Pedir que espere |
+
+`details` de `VALIDATION_ERROR` es una lista con la ruta del campo, en notación de puntos si está anidado, y sus mensajes (DEC-41):
+
+```json
+{
+  "statusCode": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Los datos enviados no son válidos.",
+  "details": [{ "field": "role", "messages": ["Este campo no está permitido."] }],
+  "path": "/api/v1/auth/register",
+  "timestamp": "2026-12-23T15:00:00.000Z"
+}
+```
+
+Si un error no tiene un código propio, `code` es el genérico de su estado: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `SERVICE_UNAVAILABLE` o `INTERNAL_ERROR`. En esos casos `details` es `null`.
+
+---
+
+## 3. Tipos
+
+```ts
+type PlatformRole = 'ADMIN' | 'USER'
+type MembershipRole = 'INSTITUTION_ADMIN' | 'TEACHER' | 'STUDENT'
+type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED' | 'DELETED'
+type LevelCode = 'BASIC' | 'INTERMEDIATE' | 'ADVANCED'
+type ContentType = 'LETTER' | 'NUMBER' | 'WORD' | 'PHRASE'
+type Motion = 'STATIC' | 'DYNAMIC'
+type GameType = 'PAIRS' | 'MULTIPLE_CHOICE' | 'SPELLING' | 'PHRASE_BUILDER'
+type AssignmentStatus =
+  'LOCKED' | 'PENDING' | 'IN_PROGRESS' | 'OVERDUE' | 'PASSED' | 'PASSED_LATE'
+
+interface Page<T> { items: T[]; page: number; pageSize: number; total: number }
+
+interface Me {
+  id: string
+  userCode: string            // KIN-XXXXXX
+  firstName: string
+  lastName: string | null
+  email: string
+  phone: string | null
+  birthDate: string | null    // YYYY-MM-DD
+  avatarUrl: string | null    // temporal: no la guardes
+  platformRole: PlatformRole
+  memberships: Membership[]   // solo las activas
+  cameraConsent: boolean
+}
+
+interface Membership {
+  id: string
+  role: MembershipRole
+  institution: {
+    id: string; code: string; name: string
+    logoUrl: string | null; status: 'ACTIVE' | 'SUSPENDED'
+  }
+}
+
+interface AuthResponse { accessToken: string; user: Me }
+
+interface Content {
+  id: string
+  slug: string
+  label: string
+  type: ContentType
+  motion: Motion
+  supportsCamera: boolean
+  levelCode: LevelCode
+  category: { id: string; name: string }
+  videoUrl: string            // vence en 60 minutos
+  thumbnailUrl: string | null
+  progress: { practiced: boolean; mastered: boolean }
+  components?: { position: number; contentId: string; label: string }[]
+}
+
+interface LevelSummary {
+  id: string
+  code: LevelCode
+  name: string
+  unlocked: boolean
+  totalContents: number
+  practicedContents: number
+  masteredContents: number
+  masteredPercent: number
+  games: { type: GameType; available: boolean }[]
+}
+```
+
+Las URL de archivos **vencen**. No las guardes: si un video falla por vencido, vuelve a pedir el contenido.
+
+---
+
+## 4. Endpoints
+
+Prefijo: `/api/v1`. **Acceso:** 🌐 público · 👤 con sesión · 🎓 estudiante de la clase · 👩‍🏫 profesor de la clase o colegio · 🏫 colegio · 🛡️ administrador general, que también puede usar los de 👩‍🏫 y 🏫.
+
+### Salud
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET /health` | 🌐 | → `{ "status": "ok", "database": "up" }`, o `503 SERVICE_UNAVAILABLE` con `details: { "database": "down" }`. No cuenta para el límite de intentos (DEC-42) |
+
+### Sesión y cuenta
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `POST /auth/register` | 🌐 | Ver abajo → `201 AuthResponse` |
+| `POST /auth/login` | 🌐 | `{ email, password }` → `AuthResponse` |
+| `POST /auth/refresh` | cookie | → `AuthResponse` |
+| `POST /auth/logout` | cookie | → `204` |
+| `POST /auth/logout-all` | 👤 | → `204` |
+| `GET /auth/me` | 👤 | → `Me` |
+| `POST /auth/forgot-password` | 🌐 | `{ email }` → `202` siempre |
+| `POST /auth/reset-password` | 🌐 | `{ token, newPassword }` → `204` |
+| `POST /auth/activate` | 🌐 | `{ token, newPassword, acceptTerms }` → `204` |
+| `PATCH /users/me` | 👤 | `{ firstName?, lastName?, phone?, avatarKey? }` → `Me` |
+| `POST /users/me/password` | 👤 | `{ currentPassword, newPassword }` → `AuthResponse` |
+| `DELETE /users/me` | 👤 | `{ password }` → `204` |
+| `POST /users/me/uploads` | 👤 | `{ contentType, sizeBytes }` → `{ uploadUrl, key }` |
+
+Registro:
+
+```json
+{
+  "firstName": "Ana",
+  "lastName": "Pérez",
+  "email": "ana@example.com",
+  "password": "minimo-8",
+  "birthDate": "2013-05-20",
+  "acceptTerms": true,
+  "guardianDeclaration": true
+}
+```
+
+`guardianDeclaration` es obligatorio y verdadero si la persona es menor de 18. Muestra la casilla según la fecha; el servidor lo vuelve a comprobar.
+
+Rutas del frontend que usarán los correos: `/reset-password?token=…` y `/activate?token=…`.
+
+### Legal
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET /legal/documents/current` | 🌐 | → documentos vigentes, en Markdown |
+| `POST /legal/consents/camera` | 👤 | `{ documentId }` → `201` |
+| `DELETE /legal/consents/camera` | 👤 | → `204` |
+
+### Aprendizaje
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET /levels` | 👤 | → `LevelSummary[]` |
+| `GET /categories?level=BASIC` | 👤 | → categorías con totales |
+| `GET /contents?level&categoryId&type&search&page` | 👤 | → `Page<Content>` |
+| `GET /contents/:id` | 👤 | → `Content` |
+| `POST /contents/:id/practice` | 👤 | Marca como practicado → `204` |
+| `GET /progress/me` | 👤 | → resumen personal y últimas rondas |
+
+### Rondas
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `POST /game-rounds` | 👤 | `{ gameType, levelCode }` o `{ gameType, assignmentId }` → `201 Round` |
+| `POST /game-rounds/:id/answers` | 👤 | Respuesta → `AnswerResult` |
+| `GET /game-rounds/:id` | 👤 | → estado, para continuar tras recargar |
+
+```ts
+interface Round {
+  id: string
+  gameType: GameType
+  status: 'IN_PROGRESS' | 'COMPLETED'
+  expiresAt: string
+  timeLimitSeconds: number    // por pregunta o por pareja
+  questions: Question[]       // vacío en PAIRS
+  cards?: Card[]              // solo PAIRS: 14 cartas
+  result: RoundResult | null
+}
+
+type Question =
+  | { id: string; position: number; gameType: 'MULTIPLE_CHOICE'
+      videoUrl: string; options: { id: string; label: string }[] }
+  | { id: string; position: number; gameType: 'SPELLING'
+      letterVideoUrls: string[] }
+  | { id: string; position: number; gameType: 'PHRASE_BUILDER'
+      videoUrl: string; tiles: { id: string; label: string }[] }
+
+type Card = { id: string } & (
+  | { kind: 'SIGN'; videoUrl: string }
+  | { kind: 'LABEL'; label: string }
+)
+
+type AnswerRequest =
+  | { questionId: string; optionId: string }     // MULTIPLE_CHOICE
+  | { questionId: string; text: string }         // SPELLING
+  | { questionId: string; tileIds: string[] }    // PHRASE_BUILDER, en orden
+  | { cardIds: [string, string] }                // PAIRS
+
+interface AnswerResult {
+  isCorrect: boolean
+  points: number | null            // null si aún hay segunda oportunidad
+  correctAnswer: string | null     // solo tras fallar la segunda
+  retryQuestionIds: string[]       // se llena al terminar los 7 primeros intentos
+  roundCompleted: boolean
+  result: RoundResult | null
+}
+
+interface RoundResult {
+  score: number                    // 0 a 100
+  firstTryCorrect: number
+  secondTryCorrect: number
+  newlyMastered: { contentId: string; label: string }[]
+  unlockedLevel: LevelCode | null
+  assignment: { score: number; minScore: number; status: AssignmentStatus } | null
+}
+```
+
+**Cómo jugar una ronda**
+1. Muestra las 7 preguntas en orden y envía cada respuesta.
+2. Si falla, indica que podrá intentarlo al final. No muestres la solución.
+3. Cuando `retryQuestionIds` tenga elementos, vuelve a mostrarlas.
+4. Con `roundCompleted: true`, muestra `result`.
+
+El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la persona abandona, la ronda no cuenta. El puntaje se explica en `INSTRUCTIONS.md`, sección 10.
+
+### Clases: estudiante
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `POST /classroom-requests` | 👤 | `{ type: 'JOIN', classroomCode, message? }` o `{ type: 'LEAVE', classroomId, message? }` → `201` |
+| `GET /classroom-requests/me` | 👤 | → solicitudes propias |
+| `DELETE /classroom-requests/:id` | 👤 | Cancela → `204` |
+| `GET /classrooms/me` | 👤 | → clases donde estudia o enseña |
+| `GET /classrooms/:id/assignments/me` | 🎓 | → tareas con su estado y puntaje |
+
+### Clases: profesor y colegio
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET /institutions/:id/classrooms` | 👩‍🏫 | Profesor: las suyas. Colegio: todas |
+| `POST /institutions/:id/classrooms` | profesor o 🏫 | `{ name, description? }` → `201` con `code` |
+| `GET`, `PATCH /classrooms/:id` | 👩‍🏫 | |
+| `POST /classrooms/:id/archive` | 👩‍🏫 | → `204` |
+| `PUT /classrooms/:id/teachers` | 🏫 | `{ membershipIds: [] }`: reemplaza la lista |
+| `GET /classrooms/:id/requests?status=PENDING` | 👩‍🏫 | → `Page` |
+| `POST /classroom-requests/:id/approve` y `/reject` | 👩‍🏫 | → solicitud actualizada |
+| `GET /classrooms/:id/students` | 👩‍🏫 | → `Page` con resumen de progreso |
+| `DELETE /classrooms/:id/students/:enrollmentId` | 👩‍🏫 | → `204` |
+| `GET /classrooms/:id/assignments` | 👩‍🏫 | |
+| `POST /classrooms/:id/assignments` | 👩‍🏫 | `{ levelCode, title, instructions?, dueAt, minScore }` |
+| `PATCH /assignments/:id` | 👩‍🏫 | `{ title?, instructions?, dueAt?, minScore?, position? }` |
+| `POST /assignments/:id/archive` | 👩‍🏫 | → `204` |
+| `GET /assignments/:id/results` | 👩‍🏫 | → resultado por estudiante |
+| `GET /classrooms/:id/progress` | 👩‍🏫 | → resumen de la clase |
+| `GET /institutions/:id/students/:membershipId/progress` | 👩‍🏫 | → detalle en ese colegio |
+
+### Colegio
+
+| Método y ruta | Acceso | Entrada → salida |
+|---|---|---|
+| `GET`, `PATCH /institutions/:id` | 🏫 | `PATCH`: solo `{ logoKey }` |
+| `POST /institutions/:id/uploads` | 🏫 | Logo → `{ uploadUrl, key }` |
+| `GET /institutions/:id/overview` | 🏫 | → totales |
+| `GET /institutions/:id/members?role&search&page` | 🏫 | → `Page` |
+| `POST /institutions/:id/teachers` | 🏫 | `{ userCode }` → `201` |
+| `DELETE /institutions/:id/teachers/:membershipId` | 🏫 | → `204` |
+| `GET /institutions/:id/audit-logs` | 🏫 | → `Page` |
+
+### Administrador general
+
+| Método y ruta | Entrada → salida |
+|---|---|
+| `GET /admin/overview` | → totales globales |
+| `GET /admin/institutions?status&search&page` | → `Page` |
+| `POST /admin/institutions` | `{ name, contactEmail, adminEmail, adminName }` → `201 { institution, activationUrl }` |
+| `PATCH /admin/institutions/:id` | `{ name?, contactEmail? }` |
+| `POST /admin/institutions/:id/activation-link` | → `{ activationUrl }` |
+| `PATCH /admin/institutions/:id/status` | `{ status, reason? }` |
+| `DELETE /admin/institutions/:id` | → `204` |
+| `GET /admin/users?status&role&search&page` | → `Page` |
+| `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` |
+| `DELETE /admin/users/:id` | → `204` |
+| `GET`, `POST`, `PATCH /admin/categories` | `{ levelCode, name, description?, position }` |
+| `GET /admin/contents?status&level&page` | → incluye borradores |
+| `POST /admin/uploads` | `{ purpose: 'VIDEO' \| 'THUMBNAIL', contentType, sizeBytes }` → `{ uploadUrl, key }` |
+| `POST /admin/contents` | Ver abajo → `201`, en borrador |
+| `PATCH /admin/contents/:id` | Los mismos campos, opcionales |
+| `POST /admin/contents/:id/publish` | `{ reviewerName? }` |
+| `POST /admin/contents/:id/archive` | → `204` |
+| `GET /admin/audit-logs?institutionId&action&page` | → `Page` |
+
+`activationUrl` se muestra **una sola vez**: agrega un botón para copiarla. Es `null` si el correo ya tenía cuenta.
+
+**Pantalla para cargar un video**
+1. `POST /admin/uploads` con el tipo y tamaño del archivo.
+2. `PUT` del archivo a `uploadUrl`, con el mismo `Content-Type` y **sin** `Authorization`.
+3. `POST /admin/contents`:
+
+```json
+{
+  "categoryId": "uuid",
+  "label": "Buenos días",
+  "slug": "buenos-dias",
+  "type": "WORD",
+  "motion": "DYNAMIC",
+  "supportsCamera": false,
+  "videoKey": "contents/videos/…",
+  "thumbnailKey": null,
+  "componentIds": []
+}
+```
+
+4. Revisar la seña y publicar.
+
+`slug` es opcional: si falta, el servidor lo genera. `componentIds` solo se usa en `PHRASE`, en el orden de la LSC.
+
+### Cámara
+
+`POST /recognition/evaluate` y `GET /recognition/status`. Ver `RECOGNITION_CONTRACT.md`.
+
+Si `isSimulated` es `true`, muestra "Resultado de prueba": **no es una evaluación real**.
+
+---
+
+## 5. Orden sugerido
+
+1. `httpClient` con token, refresh compartido y errores.
+2. Registro, login, recuperación, activación y `Me`.
+3. Selector de espacio y guards.
+4. Niveles y diccionario.
+5. Rondas y resultados.
+6. Clases, solicitudes y tareas.
+7. Paneles de colegio y administrador, incluida la carga de videos.
+8. Cámara.
+
+Los contratos en `domain/repositories` pasan a ser asíncronos: hoy varios devuelven datos directamente porque leen `localStorage`.
+
+---
+
+## 6. Preguntas que un agente debe hacer antes de continuar
+
+- Si necesita un campo o endpoint que no está aquí.
+- Si una pantalla del diseño contradice una regla.
+- Si tendría que calcular puntaje, progreso o permisos en el navegador.
+- Si tendría que guardar un token o una clave fuera de la memoria.
