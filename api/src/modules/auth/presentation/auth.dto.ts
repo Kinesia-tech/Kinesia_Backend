@@ -104,6 +104,20 @@ export class ResetPasswordDto {
   newPassword: string;
 }
 
+export class ChangePasswordDto {
+  @ApiProperty()
+  @MaxLength(PASSWORD_MAX, { message: M.maxLength(PASSWORD_MAX) })
+  @IsNotEmpty({ message: M.required })
+  @IsString({ message: M.text })
+  currentPassword: string;
+
+  @ApiProperty({ minLength: PASSWORD_MIN, maxLength: PASSWORD_MAX })
+  @MaxLength(PASSWORD_MAX, { message: M.maxLength(PASSWORD_MAX) })
+  @MinLength(PASSWORD_MIN, { message: M.minLength(PASSWORD_MIN) })
+  @IsString({ message: M.text })
+  newPassword: string;
+}
+
 export class ActivateAccountDto extends ResetPasswordDto {
   @ApiProperty({ enum: [true] })
   @Equals(true, { message: M.acceptTerms })

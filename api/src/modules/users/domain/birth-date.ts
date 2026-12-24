@@ -11,6 +11,11 @@ export function ageOn(today: string, birthDate: string): number {
   return hadBirthday ? years : years - 1;
 }
 
+/** Accounts without a birth date (institutions, administrators) belong to adults. */
+export function isMinorOn(today: string, birthDate: string | null): boolean {
+  return birthDate !== null && ageOn(today, birthDate) < ADULT_AGE;
+}
+
 export function assertBirthDate(today: string, birthDate: string): void {
   if (!isCalendarDate(birthDate)) {
     throw new InvalidFieldError(

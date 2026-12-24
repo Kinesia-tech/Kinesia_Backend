@@ -81,6 +81,11 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-52 | Una cuenta `DELETED` se comporta como inexistente: `401`, sin un código propio. Un enlace inválido, usado, vencido o de otro tipo da siempre `400 INVALID_OR_EXPIRED_LINK`. Una cuenta sin activar no recibe enlaces de recuperación | No revela información, y nadie se salta la aceptación de términos de la activación | 🔧 |
 | DEC-53 | Los errores esperados son `DomainError` (tipo, código y mensaje), sin conocer HTTP; el filtro global elige el estado. Sin términos publicados, el registro y la activación dan `503 TERMS_NOT_AVAILABLE` | `domain` y `application` siguen sin depender de NestJS (DEC-40) | 🔧 |
 | DEC-54 | Contraseña de 8 a 128 caracteres. Fecha de nacimiento con máximo 120 años de antigüedad | Proteger una contraseña enorme sobrecargaría el servidor. Un año mal escrito no es una fecha real | 🔧 |
+| DEC-55 | La `key` de un archivo es `<carpeta>/<id del dueño>/<aleatorio>.<extensión>`. La URL de subida dura 5 minutos y firma el tipo y el tamaño. Al guardar se lee el archivo y se comprueba su estructura de imagen; si no cumple, se borra. Una `key` ajena se rechaza **sin** borrarla. Borrar elimina todas las versiones | El `Content-Type` lo escribe el cliente. Borrar una `key` ajena permitiría destruir archivos de otros. Backblaze solo oculta lo que se borra por nombre | 🔧 |
+| DEC-56 | Una contraseña incorrecta al cambiarla o al eliminar la cuenta da `400 VALIDATION_ERROR` en ese campo, no `401` | Ante un `401` el frontend renueva la sesión y repite la petición | 🔧 |
+| DEC-57 | El script de CORS usa una llave temporal para todos los buckets, `STORAGE_CORS_*`, que se escribe solo en la terminal y se borra al terminar | Backblaze no permite que una llave limitada a un bucket cambie su configuración. La llave de la API sigue siendo la mínima | 🔧 |
+| DEC-58 | Los cambios de estado hechos por administradores se procesan de a uno. Nadie cambia su propia cuenta desde `/admin`. Una cuenta `DELETED` solo se puede reactivar. El listado no muestra teléfono ni fecha de nacimiento | Dos administradores simultáneos no pueden dejar la plataforma sin ninguno. Son datos que no hacen falta para administrar | 🔧 |
+| DEC-59 | `GET /legal/consents` devuelve el historial propio de consentimientos | La etapa 3 pide consultarlos y la ley permite pedir prueba de la autorización | 🔧 |
 
 ---
 
@@ -100,6 +105,7 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
 | PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | **Resuelto** (2026-12-23) | No existe en ninguna rama; se construye desde cero |
 | PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están |
+| PEN-13 | Crear en Backblaze el bucket privado y su llave, completar `STORAGE_*` y ejecutar los scripts de CORS y comprobación | Andrés | **Antes de empezar la etapa 4** (bloquea) | La etapa 3 se probó contra un servidor simulado |
 
 ---
 
@@ -113,6 +119,8 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | R-04 | El plan gratuito de Render apaga el servicio sin uso | Primera respuesta lenta | Endpoint de estado que lo despierta |
 | R-05 | Quien escriba mal su correo al registrarse no podrá recuperar la cuenta | No se verifica el correo | Agregar verificación cuando haya dominio |
 | R-06 | El límite de intentos vive en la memoria de cada instancia | Protección parcial | Almacén compartido |
+| R-07 | El registro responde `EMAIL_TAKEN`, así que se puede saber si un correo está registrado | Aceptado para el MVP: sin verificar el correo no hay otra forma clara de avisar | Verificar el correo y responder igual en ambos casos |
+| R-08 | Un access token ya emitido sirve hasta 15 minutos después de cerrar sesión o cambiar la contraseña | Aceptado para el MVP. Suspender, banear o eliminar la cuenta sí corta el acceso al instante | Lista de tokens revocados o tokens más cortos |
 
 ---
 

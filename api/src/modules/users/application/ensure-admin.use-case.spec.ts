@@ -17,7 +17,11 @@ function setup(existing: Partial<User> | null) {
     findById: () => Promise.resolve(null),
     findByEmail: () => Promise.resolve(existing as User | null),
     lockById: () => Promise.resolve(null),
+    lockActiveAdministrators: () => Promise.resolve([]),
     updatePasswordHash: () => Promise.resolve(),
+    updateProfile: () => Promise.resolve(),
+    updateStatus: () => Promise.resolve(),
+    search: () => Promise.resolve({ items: [], total: 0 }),
   };
   const hash = vi.fn((plain: string) => Promise.resolve(`hashed:${plain}`));
   const hasher: PasswordHasher = {

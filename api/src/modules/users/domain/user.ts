@@ -43,6 +43,10 @@ export type NewUser = Pick<
   | 'platformRole'
 >;
 
+export type ProfileChanges = Partial<
+  Pick<User, 'firstName' | 'lastName' | 'phone' | 'avatarKey'>
+>;
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -51,5 +55,11 @@ export class EmailTakenError extends DomainError {
   constructor() {
     // The address is left out: errors can end up in logs.
     super('conflict', 'EMAIL_TAKEN', 'Este correo ya está registrado.');
+  }
+}
+
+export class UserNotFoundError extends DomainError {
+  constructor() {
+    super('not-found', 'NOT_FOUND', 'La cuenta no existe.');
   }
 }

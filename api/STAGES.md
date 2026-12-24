@@ -92,12 +92,17 @@ Rama: `feature/stage-03-profiles-and-accounts`
 
 Rama: `feature/stage-04-institutions`
 
+> **ANTES DE EMPEZAR LA ETAPA 4:** pedir al encargado que confirme que creó el bucket privado, la llave limitada a ese bucket y completó `STORAGE_*` en `api/.env`. No escribir código de la etapa 4 hasta ejecutar, con su permiso, los scripts de CORS y de comprobación del bucket, y verificar que subir, leer y borrar funciona de verdad. Si algo falla, se corrige en la rama de la etapa 3 y luego se crea la rama de la etapa 4.
+>
+> Los scripts son `npm run storage:cors` y `npm run storage:check`. El de CORS necesita además una llave temporal para todos los buckets (DEC-57, PEN-13).
+
 **Tareas** (I§7, I§8)
 1. Migración de `institutions` e `institution_memberships`.
 2. Administrador: crear colegio con su cuenta y `activationUrl`, listar, editar, suspender, reactivar, eliminar y regenerar el enlace mientras no se haya activado.
 3. Guard de membresía por colegio y rol. Suspensión del colegio.
 4. Nombrar y retirar profesores por código `KIN-`.
 5. Colegio: ver su información, cambiar su logo y listar sus miembros.
+6. Completar lo que la etapa 3 dejó pendiente porque no había membresías: `memberships` en `Me`, el filtro `role` de `GET /admin/users` por rol de colegio, terminar las membresías al eliminar una cuenta y rechazar con `409` que se elimine el último administrador de un colegio (I§6).
 
 Si el correo del colegio ya tiene cuenta, se le agrega la membresía y no se crea otra persona ni un enlace.
 

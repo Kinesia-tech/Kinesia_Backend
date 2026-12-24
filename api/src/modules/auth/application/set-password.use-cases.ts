@@ -1,7 +1,7 @@
 import type { Clock } from '../../../shared/domain/clock.port.js';
 import type { PasswordHasher } from '../../../shared/domain/password-hasher.port.js';
 import type { TransactionRunner } from '../../../shared/domain/transaction-runner.port.js';
-import type { TermsService } from '../../legal/application/terms.service.js';
+import type { ConsentService } from '../../legal/application/consent.service.js';
 import { ConsentAcceptedAs } from '../../legal/domain/legal-consent.js';
 import type { UserRepository } from '../../users/domain/user.repository.js';
 import { type User, UserStatus } from '../../users/domain/user.js';
@@ -67,7 +67,7 @@ export class ResetPasswordUseCase {
 export class ActivateAccountUseCase {
   constructor(
     private readonly redeemer: PasswordLinkRedeemer,
-    private readonly terms: TermsService,
+    private readonly terms: ConsentService,
   ) {}
 
   async execute(input: SetPasswordInput): Promise<void> {

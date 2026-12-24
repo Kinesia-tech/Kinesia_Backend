@@ -12,6 +12,12 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
+import {
+  EXAMPLE_STORAGE_VALUE,
+  findStorageProblems,
+  readStorageSettings,
+  STORAGE_VARIABLES,
+} from './storage-settings.js';
 
 export enum NodeEnvironment {
   Development = 'development',
@@ -75,6 +81,26 @@ export class EnvironmentVariables {
 
   @IsIn(['console', 'smtp', 'resend'])
   EMAIL_PROVIDER: 'console' | 'smtp' | 'resend';
+
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_ENDPOINT: string;
+
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_REGION: string;
+
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_BUCKET_NAME: string;
+
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_ACCESS_KEY_ID: string;
+
+  @IsString()
+  @IsNotEmpty()
+  STORAGE_SECRET_ACCESS_KEY: string;
 
   // Required only by some providers: see findConflicts.
   @IsOptional()
@@ -170,6 +196,9 @@ function findConflicts(env: EnvironmentVariables): string[] {
   if (env.EMAIL_PROVIDER === 'smtp' && !/^\d{1,5}$/.test(env.SMTP_PORT ?? '')) {
     problems.push('SMTP_PORT is invalid');
   }
+  problems.push(
+    ...findStorageProblems(readStorageSettings((name) => env[name])),
+  );
   if (!URL.canParse(env.FRONTEND_URL)) {
     problems.push('FRONTEND_URL is invalid');
   } else if (new URL(env.FRONTEND_URL).origin !== env.FRONTEND_URL) {
@@ -184,6 +213,14 @@ function findConflicts(env: EnvironmentVariables): string[] {
       problems.push(
         'JWT_ACCESS_SECRET must not be the example value in production',
       );
+    }
+    for (const name of STORAGE_VARIABLES) {
+      if (env[name] === EXAMPLE_STORAGE_VALUE) {
+        problems.push(`${name} must not be the example value in production`);
+      }
+    }
+    if (!env.STORAGE_ENDPOINT.startsWith('https://')) {
+      problems.push('STORAGE_ENDPOINT must use https in production');
     }
     if (env.EMAIL_PROVIDER === 'console') {
       problems.push('EMAIL_PROVIDER must not be console in production');
