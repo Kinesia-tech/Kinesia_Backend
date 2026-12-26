@@ -1,9 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Creates the remaining tables in the documented Kinesia data model. */
-export class CreateKinesiaDomainSchema1798317613000
-  implements MigrationInterface
-{
+export class CreateKinesiaDomainSchema1798317613000 implements MigrationInterface {
   name = 'CreateKinesiaDomainSchema1798317613000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

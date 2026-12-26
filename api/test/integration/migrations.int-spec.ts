@@ -3,11 +3,29 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectToEmptyDatabase, disconnect } from './test-database.js';
 
 const TABLES = [
+  'assignment_results',
+  'assignments',
   'audit_logs',
+  'categories',
+  'classroom_enrollments',
+  'classroom_requests',
+  'classroom_teachers',
+  'classrooms',
+  'content_components',
+  'contents',
+  'enrollment_content_progress',
+  'game_rounds',
+  'institution_memberships',
+  'institutions',
   'legal_consents',
   'legal_documents',
+  'levels',
   'password_tokens',
+  'recognition_attempts',
   'refresh_tokens',
+  'round_questions',
+  'user_content_progress',
+  'user_level_unlocks',
   'users',
 ];
 
