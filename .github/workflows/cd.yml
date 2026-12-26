@@ -44,8 +44,11 @@ jobs:
   deploy:
     name: Build & Deploy to AWS
     needs: verify
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    env:
+      APPRUNNER_SERVICE_ARN: ${{ secrets.APPRUNNER_SERVICE_ARN }}
 
     steps:
       - name: Checkout repository
@@ -78,9 +81,7 @@ jobs:
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
 
       - name: Trigger AWS App Runner deployment
-        if: ${{ secrets.APPRUNNER_SERVICE_ARN != '' }}
-        env:
-          APPRUNNER_SERVICE_ARN: ${{ secrets.APPRUNNER_SERVICE_ARN }}
+        if: ${{ env.APPRUNNER_SERVICE_ARN != '' }}
         run: |
           set -euo pipefail
           aws apprunner start-deployment --service-arn "$APPRUNNER_SERVICE_ARN"
