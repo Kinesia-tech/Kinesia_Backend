@@ -86,6 +86,22 @@ Notas técnicas:
 - Vitest necesita soporte de metadatos de decoradores para la inyección de dependencias. Comprueba en la etapa 0 que un servicio inyectado funciona dentro de una prueba.
 - En entidades con relaciones circulares usa el tipo `Relation<T>` de TypeORM; en ESM evita errores de inicialización.
 
+### Preparar Node.js para desarrollo local
+
+- La API requiere Node.js `22.12.0` o posterior dentro de la línea 22, según `api/package.json`. `api/.nvmrc` indica la línea 22.
+- Usa un gestor de versiones para activar Node 22 sin cambiar permanentemente la versión global. En Windows con nvm-windows:
+
+  ```powershell
+  nvm install 22.12.0
+  nvm use 22.12.0
+  node --version
+  npm --version
+  ```
+
+- En macOS o Linux con nvm, desde `api/` ejecuta `nvm install` y `nvm use`; ambos leen `.nvmrc`.
+- Desde la carpeta `api/`, ejecuta `npm ci` para instalar exactamente las dependencias del `package-lock.json`. Este comando recrea `node_modules` y no actualiza el lockfile. Después ejecuta `npm run build`.
+- Si npm no puede escribir en su caché local, en PowerShell puedes usar una caché temporal: `npm ci --cache "$env:TEMP\kinesia-npm-cache"`. Si npm informa `EACCES` al descargar paquetes, revisa el acceso de red al registro npm o la configuración de proxy; cambiar la caché no resuelve un bloqueo de red.
+
 ---
 
 ## 4. Repositorio

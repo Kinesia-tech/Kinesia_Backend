@@ -124,3 +124,56 @@ Variables de entorno nuevas: `INTERNAL_API_KEY` (obligatoria en producción) y
 - `AWS_REGION` — Región de AWS (ej. `us-east-1`)
 - `ECR_REPOSITORY` — Nombre del repositorio en Amazon ECR (ej. `kinesia-backend`)
 - `APPRUNNER_SERVICE_ARN` — *(Opcional si App Runner tiene auto-deploy por ECR)* ARN del servicio en AWS App Runner
+
+## API principal NestJS y PostgreSQL
+
+Además del servicio FastAPI descrito arriba, `api/` contiene la API principal en NestJS. Ejecuta estos comandos desde una terminal en la raíz del repositorio.
+
+### Preparar y arrancar en local
+
+La API requiere Node.js 22.12.0 o posterior dentro de la línea 22. En Windows, instala nvm-windows una sola vez; luego prepara el entorno así:
+
+```powershell
+Set-Location api
+nvm install 22.12.0
+nvm use 22.12.0
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm ci
+docker compose up -d
+npm run migration:run
+npm run seed
+npm run start:dev
+```
+
+Completa en `api/.env` los valores locales que necesites antes de ejecutar los seeds. Ese archivo es local y no se sube a Git. `npm ci` instala las versiones de `package-lock.json`; no actualiza el lockfile. Docker Compose inicia PostgreSQL 16 en `localhost:5433`.
+
+La API queda en `http://localhost:3000`; salud: `http://localhost:3000/api/v1/health`; Swagger: `http://localhost:3000/api/docs`.
+
+### Comandos principales de `api/`
+
+```powershell
+npm run start:dev       # Inicia NestJS en modo desarrollo
+npm run build           # Compila la API
+npm run typecheck       # Comprueba los tipos TypeScript
+npm run lint            # Ejecuta ESLint
+npm test                # Ejecuta pruebas unitarias y de arquitectura
+npm run test:e2e        # Ejecuta pruebas e2e; requiere PostgreSQL
+npm run migration:run   # Aplica las migraciones pendientes
+npm run migration:revert # Revierte la migración más reciente
+npm run seed            # Ejecuta los seeds admin y legal
+npm run seed -- legal   # Ejecuta solo el seed legal
+npm run seed -- admin   # Ejecuta solo el seed admin
+```
+
+Para generar una migración nueva, ejecuta `npm run migration:generate -- NombreEnIngles` desde `api/`. `migration:run` registra cada migración aplicada en `typeorm_migrations` y solo ejecuta las pendientes.
+
+### Archivos privados en Backblaze B2
+
+Configura primero las variables `STORAGE_*` en `api/.env`. Los comandos siguientes revisan la conexión y el CORS del bucket; `storage:cors` también requiere las variables temporales `STORAGE_CORS_*` descritas en `api/INSTRUCTIONS.md`.
+
+```powershell
+npm run storage:check
+npm run storage:cors
+```
+
+Para detener PostgreSQL local sin borrar su volumen de datos, ejecuta `docker compose down` desde `api/`.
