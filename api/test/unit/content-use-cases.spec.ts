@@ -66,7 +66,7 @@ describe('content use cases', () => {
   });
 
   describe('catalog seed', () => {
-    it('creates the base categories and the alphabet, as drafts without video', async () => {
+    it('creates the base categories and the alphabet, as drafts without video', () => {
       expect(t.db.levels.map((level) => level.code)).toEqual([
         'BASIC',
         'INTERMEDIATE',
