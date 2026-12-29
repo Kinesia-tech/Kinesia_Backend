@@ -3,6 +3,8 @@ import type { FileStorage } from '../../../shared/domain/file-storage.port.js';
 import { IMAGE_URL_TTL_SECONDS } from '../../../shared/domain/image.js';
 import { MembershipRole } from '../../../shared/domain/membership-role.js';
 import type { AuditService } from '../../audit/application/audit.service.js';
+import type { ClassroomLinks } from '../../classrooms/domain/classroom-links.port.js';
+import { ClassroomRequestType } from '../../classrooms/domain/classroom-request.js';
 import type { UserRepository } from '../../users/domain/user.repository.js';
 import { UserStatus } from '../../users/domain/user.js';
 import { InstitutionStatus } from '../domain/institution.js';
@@ -28,7 +30,10 @@ export interface MyMembership {
 }
 
 export type EndReason =
-  'TEACHER_REMOVED' | 'ADMINISTRATOR_REMOVED' | 'ACCOUNT_DELETED';
+  | 'TEACHER_REMOVED'
+  | 'ADMINISTRATOR_REMOVED'
+  | 'LAST_CLASSROOM_LEFT'
+  | 'ACCOUNT_DELETED';
 
 /** Every start and end of a membership goes through here, so the audit log has the whole history. */
 export class MembershipService {
@@ -36,6 +41,7 @@ export class MembershipService {
     private readonly institutions: InstitutionRepository,
     private readonly memberships: MembershipRepository,
     private readonly users: UserRepository,
+    private readonly classroomLinks: ClassroomLinks,
     private readonly storage: FileStorage,
     private readonly audit: AuditService,
     private readonly clock: Clock,
@@ -70,6 +76,14 @@ export class MembershipService {
   }): Promise<Membership> {
     const { actorId, institutionId, userId, role } = input;
     const joinedAt = this.clock.now();
+    if (role !== MembershipRole.Student) {
+      // Staff cannot be students there, so nobody should find a request to approve.
+      await this.classroomLinks.cancelPendingRequests(
+        { userId, institutionId },
+        actorId,
+        joinedAt,
+      );
+    }
     const previous = await this.memberships.find(institutionId, userId);
     let membership: Membership;
     if (previous) {
@@ -100,24 +114,33 @@ export class MembershipService {
     return membership;
   }
 
-  /** Call it inside a transaction that holds the institution. */
+  /** Also leaves its classrooms. Call it inside a transaction that holds the institution. */
   async end(
     actorId: string,
     membership: Membership,
     reason: EndReason,
   ): Promise<void> {
-    await this.memberships.end(membership.id, this.clock.now());
+    const { id, userId, institutionId } = membership;
+    const now = this.clock.now();
+    const classrooms = await this.classroomLinks.endAllOfMembership(id, now);
+    await this.classroomLinks.cancelPendingRequests(
+      { userId, institutionId, type: ClassroomRequestType.Leave },
+      actorId,
+      now,
+    );
+    await this.memberships.end(id, now);
     await this.audit.record({
       actorUserId: actorId,
       action: 'membership.ended',
       entityType: 'membership',
-      entityId: membership.id,
-      institutionId: membership.institutionId,
+      entityId: id,
+      institutionId,
       metadata: {
-        userId: membership.userId,
+        userId,
         role: membership.role,
         joinedAt: membership.joinedAt,
         reason,
+        classrooms,
       },
     });
   }
@@ -125,9 +148,16 @@ export class MembershipService {
   /** For a deleted account. Call it inside the transaction that holds the person. */
   async endAllOfUser(actorId: string, userId: string): Promise<void> {
     const candidates = await this.memberships.listActiveOfUser(userId);
-    if (candidates.length === 0) return;
-    await this.institutions.lockByIds(
-      candidates.map(({ institution }) => institution.id),
+    if (candidates.length > 0) {
+      await this.institutions.lockByIds(
+        candidates.map(({ institution }) => institution.id),
+      );
+    }
+    // After the lock: someone archiving a classroom holds it and waits for these same requests.
+    await this.classroomLinks.cancelPendingRequests(
+      { userId },
+      actorId,
+      this.clock.now(),
     );
     // Read again: the institution may have changed while waiting for the lock.
     const active = await this.memberships.listActiveOfUser(userId);

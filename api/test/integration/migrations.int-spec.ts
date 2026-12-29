@@ -4,6 +4,10 @@ import { connectToEmptyDatabase, disconnect } from './test-database.js';
 
 const TABLES = [
   'audit_logs',
+  'classroom_enrollments',
+  'classroom_requests',
+  'classroom_teachers',
+  'classrooms',
   'institution_memberships',
   'institutions',
   'legal_consents',
@@ -13,7 +17,8 @@ const TABLES = [
   'users',
 ];
 
-describe('migrations', () => {
+// Runs every migration twice, so it grows with each stage.
+describe('migrations', { timeout: 30_000 }, () => {
   let dataSource: DataSource;
 
   const names = async (sql: string): Promise<string[]> => {

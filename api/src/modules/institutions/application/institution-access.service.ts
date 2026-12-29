@@ -7,6 +7,7 @@ import {
 import type { InstitutionRepository } from '../domain/institution.repository.js';
 import {
   InstitutionRoleRequiredError,
+  type Membership,
   MembershipStatus,
 } from '../domain/membership.js';
 import type { MembershipRepository } from '../domain/membership.repository.js';
@@ -23,16 +24,17 @@ export class InstitutionAccessService {
     private readonly memberships: MembershipRepository,
   ) {}
 
+  /** Returns the membership that gives access, or null for the general administrator. */
   async authorize(
     actor: Actor,
     institutionId: string,
     roles: readonly MembershipRole[],
-  ): Promise<void> {
+  ): Promise<Membership | null> {
     const institution = await this.institutions.findById(institutionId);
     if (!institution || institution.status === InstitutionStatus.Deleted) {
       throw new InstitutionNotFoundError();
     }
-    if (actor.platformRole === 'ADMIN') return;
+    if (actor.platformRole === 'ADMIN') return null;
 
     const membership = await this.memberships.find(institutionId, actor.id);
     // Before anything else about the institution: outsiders must not learn that it exists.
@@ -45,5 +47,6 @@ export class InstitutionAccessService {
     if (!roles.includes(membership.role)) {
       throw new InstitutionRoleRequiredError();
     }
+    return membership;
   }
 }

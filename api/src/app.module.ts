@@ -11,6 +11,7 @@ import { buildDatabaseOptions } from './database/database-options.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AuthGuard } from './modules/auth/presentation/auth.guard.js';
+import { ClassroomsModule } from './modules/classrooms/classrooms.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InstitutionsModule } from './modules/institutions/institutions.module.js';
 import { InstitutionGuard } from './modules/institutions/presentation/institution.guard.js';
@@ -46,6 +47,7 @@ export const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
     LegalModule,
     AuditModule,
     InstitutionsModule,
+    ClassroomsModule,
   ],
   // In this order: repeated attempts are stopped before touching the database.
   providers: [
