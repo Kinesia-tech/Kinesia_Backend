@@ -30,7 +30,8 @@ Estados: pendiente, en curso, en revisión, fusionada. Cada etapa actualiza su f
 | 3 | Fusionada | #5 | 2026-12-23 |
 | 4 | En revisión | #7 | 2026-12-29 |
 | 5 | En revisión | #8 | 2026-12-29 |
-| 6 a 12 | Pendiente | – | – |
+| 6 | En curso | – | 2026-12-29 |
+| 7 a 12 | Pendiente | – | – |
 
 Los sprints son una referencia para Jira: lo que manda es completar cada etapa con calidad.
 
@@ -183,6 +184,7 @@ Rama: `feature/stage-07-games`
 3. Generadores de los 4 juegos y disponibilidad por nivel.
 4. Crear ronda, responder, segunda oportunidad y cierre en una transacción.
 5. Progreso personal por nivel e historial de rondas completadas.
+6. Completar `GET /levels` con `unlocked` y `games`, que la etapa 6 dejó fuera a propósito (DEC-80).
 
 **Restricciones e índices** (DEC-60)
 - Puntajes de 0 a 100; `expires_at > started_at`; `completed_at >= started_at`; `failed_matches`, `elapsed_ms` y `position` no negativos; único `(round_id, position)`.

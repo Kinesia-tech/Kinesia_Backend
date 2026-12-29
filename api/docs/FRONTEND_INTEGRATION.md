@@ -74,6 +74,10 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
 | `PERSON_NOT_FOUND`, `ALREADY_MEMBER`, `ACTIVE_STUDENT` | Mensaje al nombrar un profesor |
 | `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `SEVERAL_PENDING_ADMINISTRATORS`, `INSTITUTION_DELETED`, `INSTITUTION_WITHOUT_ADMIN` | Mensaje al administrar colegios |
+| `CONTENT_WITHOUT_VIDEO`, `SLUG_TAKEN`, `SLUG_AND_TYPE_FIXED`, `CATEGORY_TAKEN` | Mensaje al administrar contenido |
+| `PHRASE_NOT_READY` | Mensaje. `details.unpublished` trae las señas sin publicar: `{ id, slug, label }[]` |
+| `CONTENT_IN_PUBLISHED_PHRASE` | Mensaje. `details.phrases` trae las frases que usan la seña: `{ id, slug, label }[]` |
+| `CATALOG_NOT_LOADED` | Error de configuración: avisar al encargado del backend |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
 | `CAMERA_CONSENT_REQUIRED` | Abrir el aviso de cámara |
@@ -262,21 +266,52 @@ interface Content {
   videoUrl: string            // vence en 60 minutos
   thumbnailUrl: string | null
   progress: { practiced: boolean; mastered: boolean }
-  components?: { position: number; contentId: string; label: string }[]
+  components?: { position: number; contentId: string; label: string }[]  // solo en PHRASE
+}
+
+interface AdminContent extends Omit<Content, 'videoUrl' | 'progress' | 'components'> {
+  videoUrl: string | null
+  components: { position: number; contentId: string; label: string }[]
+  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
+  reviewerName: string | null
+  publishedAt: string | null  // con valor: el slug y el tipo ya no cambian
+  position: number            // orden dentro de su categoría
+  createdAt: string
+  updatedAt: string
+}
+
+interface Category {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  position: number
+  levelCode: LevelCode
+  totalContents: number
+  practicedContents: number
+  masteredContents: number
+}
+
+interface AdminCategory extends Omit<Category, 'totalContents' | 'practicedContents' | 'masteredContents'> {
+  draftCount: number
+  publishedCount: number
+  archivedCount: number
 }
 
 interface LevelSummary {
   id: string
   code: LevelCode
   name: string
-  unlocked: boolean
+  unlocked: boolean           // llega en la etapa 7: hoy no viene
   totalContents: number
   practicedContents: number
   masteredContents: number
-  masteredPercent: number
-  games: { type: GameType; available: boolean }[]
+  masteredPercent: number     // redondeado hacia abajo
+  games: { type: GameType; available: boolean }[]  // llega en la etapa 7: hoy no viene
 }
 ```
+
+**`LevelSummary` está incompleto hasta la etapa 7.** `unlocked` y `games` no vienen en la respuesta: no supongas un valor. Mientras tanto, muestra los niveles sin candado y no ofrezcas juegos. Los totales cuentan solo lo publicado, y `masteredContents` será 0 hasta que existan las rondas.
 
 Las URL de archivos **vencen**. No las guardes: si un video falla por vencido, vuelve a pedir el contenido.
 
@@ -358,11 +393,11 @@ Rutas del frontend que usarán los correos: `/reset-password?token=…` y `/acti
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
-| `GET /levels` | 👤 | → `LevelSummary[]` |
-| `GET /categories?level=BASIC` | 👤 | → categorías con totales |
-| `GET /contents?level&categoryId&type&search&page` | 👤 | → `Page<Content>` |
+| `GET /levels` | 👤 | → `LevelSummary[]`, sin `unlocked` ni `games` hasta la etapa 7 |
+| `GET /categories?level=BASIC` | 👤 | → `Category[]`. Sin `level`, todas |
+| `GET /contents?level&categoryId&type&search&page&pageSize` | 👤 | → `Page<Content>`, en el orden del catálogo. Solo publicados. `search` ignora tildes y mayúsculas |
 | `GET /contents/:id` | 👤 | → `Content` |
-| `POST /contents/:id/practice` | 👤 | Marca como practicado → `204` |
+| `POST /contents/:id/practice` | 👤 | Marca como practicado → `204`. No da puntos ni cuenta para dominar la seña |
 | `GET /progress/me` | 👤 | → resumen personal y últimas rondas |
 
 ### Rondas
@@ -503,13 +538,16 @@ Quien revisa ve el nombre y el código `KIN-` de cada persona, nunca su correo, 
 | `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN`, `USER` o un rol de colegio (`MembershipRole`), que busca en cualquier colegio. `search`: nombre, correo o código |
 | `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada, pero no sus membresías |
 | `DELETE /admin/users/:id` | `{ reason? }` (cuerpo opcional) → `204` |
-| `GET`, `POST`, `PATCH /admin/categories` | `{ levelCode, name, description?, position }` |
-| `GET /admin/contents?status&level&page` | → incluye borradores |
-| `POST /admin/uploads` | `{ purpose: 'VIDEO' \| 'THUMBNAIL', contentType, sizeBytes }` → `{ uploadUrl, key }` |
-| `POST /admin/contents` | Ver abajo → `201`, en borrador |
-| `PATCH /admin/contents/:id` | Los mismos campos, opcionales |
-| `POST /admin/contents/:id/publish` | `{ reviewerName? }` |
-| `POST /admin/contents/:id/archive` | → `204` |
+| `GET /admin/categories` | → `AdminCategory[]` |
+| `POST /admin/categories` | `{ levelCode, name, description?, position? }` → `201 AdminCategory`. Sin `position`, queda de última |
+| `PATCH /admin/categories/:id` | Los mismos campos, opcionales → `AdminCategory`. Su `slug` no cambia |
+| `GET /admin/contents?status&level&categoryId&type&search&page&pageSize` | → `Page<AdminContent>`, en cualquier estado |
+| `GET /admin/contents/:id` | → `AdminContent` |
+| `POST /admin/uploads` | `{ purpose: 'VIDEO' \| 'THUMBNAIL', contentType, sizeBytes }` → `{ uploadUrl, key }`. Video: MP4, máximo 10 MB. Miniatura: JPG, PNG o WebP, máximo 2 MB |
+| `POST /admin/contents` | Ver abajo → `201 AdminContent`, siempre en borrador |
+| `PATCH /admin/contents/:id` | Los mismos campos, opcionales, y `position` → `AdminContent`. Cambiar el video de algo publicado lo devuelve a borrador |
+| `POST /admin/contents/:id/publish` | `{ reviewerName? }` (cuerpo opcional) → `AdminContent`. También recupera uno archivado |
+| `POST /admin/contents/:id/archive` | → `204`. Si está en una frase publicada, `409 CONTENT_IN_PUBLISHED_PHRASE` |
 | `GET /admin/audit-logs?institutionId&action&page` | → `Page` |
 
 `activationUrl` se muestra **una sola vez**: agrega un botón para copiarla. También se envía por correo y vence en 7 días. Es `null` si el correo ya tenía cuenta; en ese caso `adminName` no se usa y la persona entra con su contraseña de siempre.
@@ -535,7 +573,11 @@ Quien revisa ve el nombre y el código `KIN-` de cada persona, nunca su correo, 
 
 4. Revisar la seña y publicar.
 
-`slug` es opcional: si falta, el servidor lo genera. `componentIds` solo se usa en `PHRASE`, en el orden de la LSC.
+`slug` es opcional: si falta, el servidor lo genera. `componentIds` solo se usa en `PHRASE`, en el orden de la LSC; una seña se puede repetir. Solo `categoryId`, `label` y `type` son obligatorios: sin `motion` queda `STATIC` y sin `supportsCamera`, `false`.
+
+El servidor abre el video: si no es un MP4 completo con imagen, responde `VALIDATION_ERROR` en `videoKey` y lo borra; hay que subirlo de nuevo. Un archivo pertenece a un solo contenido, y al reemplazarlo se borra el anterior. La miniatura es opcional.
+
+Después de publicar, `slug` y `type` ya no cambian, ni siquiera si vuelve a borrador.
 
 ### Cámara
 

@@ -214,7 +214,7 @@ Las historias del backend están completas. En las demás se muestra solo lo que
 | 1. Tablas de contenido | ✏️ | Incluye las señas de cada frase |
 | 2. S3 y CloudFront | 🔁 | Backblaze B2, privado (DEC-31) |
 | 3. Comprimir videos | ✅ | |
-| 4 y 5. Subida y carga por script | 🔁 | Pantalla del administrador (HU-29); el script solo crea el abecedario en borrador |
+| 4 y 5. Subida y carga por script | 🔁 | Pantalla del administrador (HU-29). El seed crea el abecedario en borrador, y `content:import` carga una carpeta con un CSV (DEC-79) |
 | 6. Endpoints de lectura | ✏️ | `/levels`, `/categories`, `/contents` |
 | 7. Revisar enlaces | ✏️ | Revisa que los archivos existan |
 
