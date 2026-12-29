@@ -70,8 +70,10 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `ORIGIN_NOT_ALLOWED` | Error de configuración: avisar al encargado del backend |
 | `STORAGE_UNAVAILABLE` | "No pudimos guardar la imagen". Permitir reintentar |
 | `DOCUMENT_NOT_CURRENT` | Volver a pedir los documentos y mostrar la versión nueva |
-| `LAST_ADMINISTRATOR`, `OWN_ACCOUNT`, `ACCOUNT_DELETED` | Mensaje |
+| `LAST_ADMINISTRATOR`, `LAST_INSTITUTION_ADMIN`, `OWN_ACCOUNT`, `ACCOUNT_DELETED` | Mensaje |
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
+| `PERSON_NOT_FOUND`, `ALREADY_MEMBER`, `ACTIVE_STUDENT` | Mensaje al nombrar un profesor |
+| `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `INSTITUTION_DELETED` | Mensaje al administrar colegios |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
 | `CAMERA_CONSENT_REQUIRED` | Abrir el aviso de cámara |
@@ -131,6 +133,25 @@ interface Membership {
     id: string; code: string; name: string
     logoUrl: string | null; status: 'ACTIVE' | 'SUSPENDED'
   }
+}
+
+interface Institution {
+  id: string
+  code: string                // INS-XXXXXX
+  name: string
+  contactEmail: string
+  logoUrl: string | null      // vence en 15 minutos
+  status: 'ACTIVE' | 'SUSPENDED' | 'DELETED'
+  createdAt: string
+}
+
+interface Member {
+  membershipId: string
+  role: MembershipRole
+  joinedAt: string            // inicio del periodo actual
+  userCode: string
+  firstName: string
+  lastName: string | null
 }
 
 interface AuthResponse { accessToken: string; user: Me }
@@ -242,7 +263,7 @@ Todos los campos son obligatorios, salvo `guardianDeclaration`. Contraseña: de 
 
 `guardianDeclaration` es obligatorio y verdadero si la persona es menor de 18. Muestra la casilla según la fecha; el servidor lo vuelve a comprobar.
 
-`GET /auth/me` devuelve por ahora `memberships: []`; se completa en la etapa 4.
+`memberships` trae solo las activas. Incluye los colegios suspendidos, con `status: 'SUSPENDED'`, para que el selector de espacio los muestre bloqueados. Los eliminados no aparecen.
 
 `/auth/forgot-password` tarda siempre unos 2 segundos: muestra un indicador de carga. `/auth/reset-password` y `/auth/activate` no inician sesión: lleva a la persona al login.
 
@@ -380,27 +401,31 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
-| `GET`, `PATCH /institutions/:id` | 🏫 | `PATCH`: solo `{ logoKey }` |
-| `POST /institutions/:id/uploads` | 🏫 | Logo → `{ uploadUrl, key }` |
-| `GET /institutions/:id/overview` | 🏫 | → totales |
-| `GET /institutions/:id/members?role&search&page` | 🏫 | → `Page` |
-| `POST /institutions/:id/teachers` | 🏫 | `{ userCode }` → `201` |
+| `GET`, `PATCH /institutions/:id` | 🏫 | → `Institution`. `PATCH`: solo `{ logoKey }`; `null` borra el logo |
+| `POST /institutions/:id/uploads` | 🏫 | Logo: `{ contentType, sizeBytes }` → `{ uploadUrl, key }`. Mismos pasos y límites que la foto |
+| `GET /institutions/:id/overview` | 🏫 | → totales (etapa 9) |
+| `GET /institutions/:id/members?role&search&page&pageSize` | 🏫 | → `Page<Member>`, por nombre. Solo activos. `search`: nombre o código |
+| `POST /institutions/:id/teachers` | 🏫 | `{ userCode }` → `201 Member`. Acepta minúsculas |
 | `DELETE /institutions/:id/teachers/:membershipId` | 🏫 | → `204` |
-| `GET /institutions/:id/audit-logs` | 🏫 | → `Page` |
+| `GET /institutions/:id/audit-logs` | 🏫 | → `Page` (etapa 11) |
+
+**Acceso a un colegio.** Si la persona no pertenece a él, la respuesta es `404 NOT_FOUND`, igual que si no existiera. Si pertenece pero está suspendido, `403 INSTITUTION_SUSPENDED`. Si pertenece con otro rol, `403 FORBIDDEN`.
+
+`Member` no incluye correo, teléfono ni fecha de nacimiento (DEC-64).
 
 ### Administrador general
 
 | Método y ruta | Entrada → salida |
 |---|---|
 | `GET /admin/overview` | → totales globales |
-| `GET /admin/institutions?status&search&page` | → `Page` |
+| `GET /admin/institutions?status&search&page&pageSize` | → `Page<Institution>`, primero los más nuevos. `search`: nombre, correo de contacto o código |
 | `POST /admin/institutions` | `{ name, contactEmail, adminEmail, adminName }` → `201 { institution, activationUrl }` |
-| `PATCH /admin/institutions/:id` | `{ name?, contactEmail? }` |
-| `POST /admin/institutions/:id/activation-link` | → `{ activationUrl }` |
-| `PATCH /admin/institutions/:id/status` | `{ status, reason? }` |
-| `DELETE /admin/institutions/:id` | → `204` |
-| `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN` o `USER`; los roles de colegio llegan en la etapa 4. `search`: nombre, correo o código |
-| `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada |
+| `PATCH /admin/institutions/:id` | `{ name?, contactEmail? }` → `Institution` |
+| `POST /admin/institutions/:id/activation-link` | → `201 { activationUrl }`. Anula los enlaces anteriores. Si la cuenta ya se activó, `409 ALREADY_ACTIVATED` |
+| `PATCH /admin/institutions/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED', reason? }` → `Institution`. `ACTIVE` también recupera un colegio eliminado, con sus miembros |
+| `DELETE /admin/institutions/:id` | → `204`. Deja de existir para sus miembros |
+| `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN`, `USER` o un rol de colegio (`MembershipRole`), que busca en cualquier colegio. `search`: nombre, correo o código |
+| `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada, pero no sus membresías |
 | `DELETE /admin/users/:id` | `{ reason? }` (cuerpo opcional) → `204` |
 | `GET`, `POST`, `PATCH /admin/categories` | `{ levelCode, name, description?, position }` |
 | `GET /admin/contents?status&level&page` | → incluye borradores |
@@ -411,7 +436,7 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 | `POST /admin/contents/:id/archive` | → `204` |
 | `GET /admin/audit-logs?institutionId&action&page` | → `Page` |
 
-`activationUrl` se muestra **una sola vez**: agrega un botón para copiarla. Es `null` si el correo ya tenía cuenta.
+`activationUrl` se muestra **una sola vez**: agrega un botón para copiarla. También se envía por correo y vence en 7 días. Es `null` si el correo ya tenía cuenta; en ese caso `adminName` no se usa y la persona entra con su contraseña de siempre.
 
 **Pantalla para cargar un video**
 1. `POST /admin/uploads` con el tipo y tamaño del archivo.
