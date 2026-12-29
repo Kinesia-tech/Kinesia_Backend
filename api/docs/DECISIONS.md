@@ -88,6 +88,7 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-59 | `GET /legal/consents` devuelve el historial propio de consentimientos | La etapa 3 pide consultarlos y la ley permite pedir prueba de la autorización | 🔧 |
 | DEC-60 | Cada etapa crea sus propias tablas. La rama `feat/full-db-schema`, que las crea todas en una migración, **no se fusiona**: queda solo como referencia. Sus restricciones e índices útiles están en cada etapa de `STAGES.md` | Fusionarla chocaría con la migración de cada etapa y dejaría tablas sin código ni pruebas. Una migración fusionada no se edita, así que cada ajuste posterior exigiría otra | 👤 |
 | DEC-61 | Una sola membresía por persona y colegio: al volver se reactiva la misma fila, y las entradas y salidas quedan en auditoría. Clases y membresías se unen con llaves foráneas compuestas que incluyen `institution_id` | La base impide mezclar colegios aunque falle el código. Corrige `DATA_MODEL.md`, que decía que no era posible | 👤 |
+| DEC-62 | El administrador local usa credenciales públicas, escritas en `README.md` y `.env.example`. En producción el seed rechaza toda contraseña que haya estado publicada en el repositorio | El equipo entra sin pedir claves. Las anteriores siguen en el historial de Git | 👤 |
 
 ---
 
