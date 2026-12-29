@@ -295,12 +295,16 @@ Dos niveles: `platform_role` para el administrador general y **membresía** para
 Reglas:
 
 - Solo puede haber una solicitud pendiente por persona, clase y tipo.
-- El estudiante puede cancelar una solicitud pendiente.
+- El estudiante puede cancelar una solicitud pendiente. Tras una rechazada o cancelada puede enviar otra.
+- Quien enseña o administra en un colegio no puede ser estudiante de sus clases: `409`.
+- No se aprueba el ingreso de una cuenta suspendida, baneada o eliminada: `409`.
+- Al retirar a un estudiante se cancela su solicitud de salida.
+- Quien revisa ve nombre y código `KIN-`, no correo, teléfono ni fecha de nacimiento.
 - Todo estudiante de un colegio está en al menos una clase. Al salir de la última, su membresía termina.
 - Para cambiar de clase: primero entra a la nueva, luego sale de la anterior.
 - Al volver a una clase anterior, continúa el progreso que tenía en ella.
 - Un profesor **no** agrega estudiantes por código. Comparte el código de la clase (DEC-12).
-- Una clase con estudiantes activos no se puede archivar: `409`.
+- Una clase con estudiantes activos no se puede archivar: `409`. Al archivarla se cancelan sus solicitudes pendientes, y no se puede deshacer (DEC-73).
 
 ---
 
@@ -475,7 +479,7 @@ Detalles en `docs/RECOGNITION_CONTRACT.md`.
 ## 13. Seguridad, correo y auditoría
 
 - `helmet`, CORS con orígenes exactos y `ValidationPipe` con `whitelist`, `forbidNonWhitelisted` y `transform`.
-- Límite de intentos: login y recuperación 5 por minuto por IP; reconocimiento 30 por minuto por usuario; general 100 por minuto. El contador en memoria no se comparte entre instancias; es aceptable en este MVP.
+- Límite de intentos: login y recuperación 5 por minuto por IP; solicitudes de clase 5 por minuto por usuario (DEC-72); reconocimiento 30 por minuto por usuario; general 100 por minuto. El contador en memoria no se comparte entre instancias; es aceptable en este MVP.
 - Los logs no incluyen contraseñas, tokens, cookies, coordenadas, correos completos ni enlaces con token. Excepción: el adaptador de correo `console`, prohibido en producción.
 - La aplicación no arranca en producción con secretos de ejemplo ni con `EMAIL_PROVIDER=console`.
 - Cada consulta de un colegio filtra por `institution_id`. Las pruebas de aislamiento entre colegios son obligatorias.
