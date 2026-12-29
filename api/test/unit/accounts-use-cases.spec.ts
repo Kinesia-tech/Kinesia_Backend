@@ -54,7 +54,8 @@ describe('profile and account use cases', () => {
     ) => {
       const { key } = await t.profile.startAvatarUpload(userId, {
         contentType: 'image/png',
-        sizeBytes: body.length,
+        // What the client says, which the file may not respect.
+        sizeBytes: 10,
       });
       t.files.set(key, { body, contentType });
       return key;
