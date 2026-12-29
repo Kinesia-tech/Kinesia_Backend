@@ -86,8 +86,9 @@ describe('institutions and memberships (e2e)', { timeout: 30_000 }, () => {
   const enroll = (at: School, who: Person) =>
     t.query(
       `INSERT INTO institution_memberships (institution_id, user_id, role, joined_at)
-       VALUES ($1, $2, 'STUDENT', now())`,
-      [at.id, who.id],
+       VALUES ($1, $2, 'STUDENT', $3)`,
+      // The clock of the API: that of the database may differ, and the order depends on it.
+      [at.id, who.id, new Date()],
     );
   const setStatus = (at: School, status: string, reason?: string) =>
     t.patch(`/admin/institutions/${at.id}/status`, {

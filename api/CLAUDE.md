@@ -34,5 +34,7 @@ npm run migration:run
 npm run migration:revert
 npm run storage:check       # real bucket: ask the backend owner first
 npm run storage:cors        # real bucket: ask the backend owner first
-npm run seed                # admin and legal; one of them: npm run seed -- legal
+npm run content:check       # real bucket, only reads: ask the backend owner first
+npm run content:import      # real bucket: ask the backend owner first; steps in README.md
+npm run seed                # admin, legal and catalog; one of them: npm run seed -- legal
 ```

@@ -5,3 +5,5 @@ coverage/
 .env
 .env.*
 !.env.example
+# Videos to import: they live in the bucket, not in git.
+content-import/

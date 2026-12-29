@@ -100,6 +100,13 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-71 | Los cambios de clases, solicitudes y membresías de un colegio se procesan de a uno, bloqueando su fila. El orden es siempre persona y luego colegio, y el permiso se comprueba otra vez después de esperar | Aprobar, archivar, retirar o eliminar a la vez no deja a nadie dentro por error, y dos operaciones no se bloquean entre sí | 🔧 |
 | DEC-72 | Pedir entrar o salir permite 5 intentos por minuto **por persona**, no por IP | Un colegio entero puede compartir una IP. Con más de mil millones de códigos posibles, adivinar uno no es viable. El mismo mecanismo sirve para la cámara (etapa 10) | 👤 la regla, 🔧 el detalle |
 | DEC-73 | Archivar una clase no se puede deshacer. Nombrar profesor o administrador a alguien cancela sus solicitudes pendientes en ese colegio. Volver a nombrar a un profesor no le devuelve sus clases. Bloquear una cuenta no cancela sus solicitudes, y su salida sí se puede aprobar | Son casos que los documentos no cubrían. Quien vuelve recibe sus clases del colegio | 🔧 |
+| DEC-74 | No se envía correo al aprobar o rechazar una solicitud de clase. Queda fuera del MVP | La persona lo ve en sus solicitudes | 👤 |
+| DEC-75 | Desde la primera publicación, el slug y el tipo quedan fijos, aunque el contenido vuelva a borrador o se archive. Cambiar el video de algo publicado lo devuelve a borrador y borra quién lo revisó | El modelo de la cámara y los enlaces usan el slug. La revisión era del video anterior | 👤 la regla, 🔧 el detalle |
+| DEC-76 | Una seña de una frase publicada no se archiva ni vuelve a borrador: `409`, con la lista de frases. Una frase no puede contener otra frase, y tiene máximo 20 señas | Una frase publicada siempre se puede ver completa | 👤 la regla, 🔧 el detalle |
+| DEC-77 | El video se comprueba por su estructura: MP4 completo, con una pista de imagen. No se comprueba el códec. Un archivo pertenece a un solo contenido, y la base lo exige | El `Content-Type` lo escribe el cliente. Al reemplazar un archivo se borra el anterior, así que compartirlo dañaría otro contenido | 👤 la regla, 🔧 el detalle |
+| DEC-78 | Publicar un contenido archivado lo recupera, con las mismas comprobaciones | Archivar por error se puede deshacer sin otro endpoint | 🔧 |
+| DEC-79 | `content:import` está en modo de prueba salvo que se escriba la palabra `apply`. Solo cambia borradores; lo publicado y lo archivado no se tocan. Si dos textos dan el mismo identificador (`Papa` y `Papá`), la fila falla | En PowerShell una opción con guiones puede perderse: así, un error no importa nada. Un video no debe terminar en otra seña | 👤 el comando, 🔧 el detalle |
+| DEC-80 | `GET /levels` omite `unlocked` y `games` hasta la etapa 7. `masteredPercent` se redondea hacia abajo | Un valor inventado se tomaría por real. Un 79,6 % no debe parecer el 80 % que abre el siguiente nivel | 👤 la omisión, 🔧 el redondeo |
 
 ---
 
@@ -118,9 +125,10 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | PEN-09 | Revisar los textos legales y completar los datos del responsable | Yaila y docente | Antes de publicar | Borrador v1.0 |
 | PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
 | PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | **Resuelto** (2026-12-23) | No existe en ninguna rama; se construye desde cero |
-| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están. Confirmadas por Andrés: DEC-24, DEC-28, DEC-36 y DEC-63 a DEC-67 (2026-12-29) |
+| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están. Confirmadas por Andrés: DEC-24, DEC-28, DEC-36 y DEC-63 a DEC-73 (2026-12-29) |
 | PEN-13 | Crear en Backblaze el bucket privado y su llave, completar `STORAGE_*` y ejecutar los scripts de CORS y comprobación | Andrés | **Resuelto** (2026-12-29) | `storage:cors` y `storage:check` terminaron bien, con las 9 comprobaciones en OK. El CORS se repite en la etapa 12 con la dirección pública |
 | PEN-14 | Cómo agregar o cambiar a quien administra un colegio | Andrés | **Resuelto** (2026-12-29) | Ver DEC-68 |
+| PEN-15 | Revisar qué señas tienen movimiento, empezando por el abecedario, y cuáles sirven para la cámara | Alguien que domine LSC | Antes de publicar cada seña | Todas quedan `STATIC` y sin cámara |
 
 ---
 

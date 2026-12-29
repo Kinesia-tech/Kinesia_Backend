@@ -1,0 +1,7 @@
+archivo,texto,tipo,categoria,movimiento
+letra_a.mp4,A,LETRA,Abecedario,
+letra_enie.mp4,Ñ,LETRA,Abecedario,DINAMICO
+numero_5.mp4,5,NUMERO,Números,ESTATICO
+buenos_dias.mp4,Buenos días,PALABRA,Saludos,DINAMICO
+nino.mp4,Niño,PALABRA,Familia,
+como_estas.mp4,"Hola, ¿cómo estás?",FRASE,Frases,DINAMICO
