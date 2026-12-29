@@ -658,6 +658,136 @@ describe('institutions and memberships (e2e)', { timeout: 30_000 }, () => {
     });
   });
 
+  describe('administrators of an institution', () => {
+    const base = (at: School) => `/admin/institutions/${at.id}/administrators`;
+    const add = (at: School, adminEmail: string) =>
+      t.post(base(at), {
+        bearer: root.bearer,
+        body: { adminEmail, adminName: 'Coordinación' },
+      });
+    const remove = (at: School, membershipId: unknown) =>
+      t.delete(`${base(at)}/${String(membershipId)}`, { bearer: root.bearer });
+    const list = async (at: School) =>
+      (await t.get(base(at), { bearer: root.bearer }))
+        .body as unknown as Json[];
+
+    it('adds a second one, who activates the account and replaces the first', async () => {
+      const one = await school();
+      const email = `${randomUUID()}@school.edu`;
+      const reply = await add(one, email.toUpperCase());
+      expect(reply.status).toBe(201);
+      expect(reply.headers.get('cache-control')).toBe('no-store');
+      const token = tokenOf(String(reply.body.activationUrl));
+      const activation = await t.post('/auth/activate', {
+        body: { token, newPassword: PASSWORD, acceptTerms: true },
+      });
+      expect(activation.status).toBe(204);
+      const second = await login(email);
+      const all = await list(one);
+      expect(all).toHaveLength(2);
+      expect(all[1]).toEqual({
+        membershipId: expect.any(String) as string,
+        userCode: second.userCode,
+        firstName: 'Coordinación',
+        lastName: null,
+        email,
+        status: 'ACTIVE',
+        pendingActivation: false,
+        joinedAt: expect.stringMatching(/Z$/) as string,
+      });
+
+      expect((await remove(one, all[0]?.membershipId)).status).toBe(204);
+      expect(await answers(one.admin.bearer, one.id)).toEqual([
+        '404 NOT_FOUND',
+      ]);
+      const own = await t.get(`/institutions/${one.id}`, {
+        bearer: second.bearer,
+      });
+      expect(own.status).toBe(200);
+      const last = await remove(one, all[1]?.membershipId);
+      expect([last.status, last.body.code]).toEqual([
+        409,
+        'LAST_INSTITUTION_ADMIN',
+      ]);
+    });
+
+    it('rejects someone with another role there, but not elsewhere', async () => {
+      const [one, two] = [await school(), await school()];
+      const [teacher, student] = [await person(), await person()];
+      await appoint(one, teacher);
+      await enroll(one, student);
+      for (const [who, code] of [
+        [teacher, 'ALREADY_MEMBER'],
+        [student, 'ACTIVE_STUDENT'],
+        [one.admin, 'ALREADY_MEMBER'],
+      ] as const) {
+        const reply = await add(one, who.email);
+        expect([reply.status, reply.body.code]).toEqual([409, code]);
+      }
+      const elsewhere = await add(two, teacher.email);
+      expect([elsewhere.status, elsewhere.body.activationUrl]).toEqual([
+        201,
+        null,
+      ]);
+    });
+
+    it('always keeps one, with simultaneous removals and account deletions', async () => {
+      for (let round = 0; round < 5; round++) {
+        const one = await school();
+        const other = await person();
+        await add(one, other.email);
+        const [first, second] = await list(one);
+        const removals =
+          round % 2 === 0
+            ? [
+                remove(one, first?.membershipId),
+                remove(one, second?.membershipId),
+              ]
+            : [
+                remove(one, first?.membershipId),
+                t.delete('/users/me', {
+                  bearer: other.bearer,
+                  body: { password: PASSWORD },
+                }),
+              ];
+        const statuses = (await Promise.all(removals)).map((r) => r.status);
+        expect(statuses.sort()).toEqual([204, 409]);
+        expect(await list(one)).toHaveLength(1);
+      }
+    });
+
+    it('is closed to everyone else, and checks the input', async () => {
+      const one = await school();
+      const [first] = await list(one);
+      const path = base(one);
+      for (const [bearer, status] of [
+        [one.admin.bearer, 403],
+        [undefined, 401],
+      ] as const) {
+        const replies = [
+          await t.get(path, { bearer }),
+          await t.post(path, { bearer, body: {} }),
+          await t.delete(`${path}/${String(first?.membershipId)}`, { bearer }),
+        ];
+        expect(replies.map((reply) => reply.status)).toEqual([
+          status,
+          status,
+          status,
+        ]);
+      }
+      expect((await add(one, 'x')).body).toMatchObject({
+        details: [{ field: 'adminEmail' }],
+      });
+      const renewal = await t.post(
+        `/admin/institutions/${one.id}/activation-link`,
+        { bearer: root.bearer, body: { membershipId: 'x' } },
+      );
+      expect(renewal.body).toMatchObject({
+        details: [{ field: 'membershipId' }],
+      });
+    });
+  });
+
   describe('logo', () => {
     const upload = async (at: School) => {
       const { body } = await t.post(`/institutions/${at.id}/uploads`, {

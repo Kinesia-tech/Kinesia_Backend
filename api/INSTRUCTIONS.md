@@ -253,6 +253,7 @@ Dos niveles: `platform_role` para el administrador general y **membresía** para
 | Crear, suspender o eliminar colegios | ✔ | – | – | – |
 | Suspender, banear o eliminar cuentas | ✔ | – | – | Solo la propia |
 | Cargar y publicar videos | ✔ | – | – | – |
+| Agregar o retirar a quien administra un colegio | ✔ | – | – | – |
 | Nombrar o retirar profesores | ✔ | ✔ | – | – |
 | Crear y editar clases | ✔ | ✔ | Las suyas | – |
 | Asignar o cambiar el profesor de una clase | ✔ | ✔ | – | – |
@@ -269,6 +270,11 @@ Dos niveles: `platform_role` para el administrador general y **membresía** para
 ---
 
 ## 8. Colegios y clases
+
+### Quien administra el colegio
+
+- Puede haber varias personas. Solo el administrador general las agrega, por correo, o las retira (DEC-68).
+- Un colegio que no esté eliminado nunca queda sin quien lo administre: `409`.
 
 ### Profesores
 

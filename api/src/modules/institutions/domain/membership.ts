@@ -24,6 +24,12 @@ export class MembershipNotFoundError extends DomainError {
   }
 }
 
+export class AdministratorNotFoundError extends DomainError {
+  constructor() {
+    super('not-found', 'NOT_FOUND', 'Esta persona no administra el colegio.');
+  }
+}
+
 export class PersonNotFoundError extends DomainError {
   constructor() {
     super(

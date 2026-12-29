@@ -24,6 +24,7 @@ import { CameraConsentUseCase } from '../../src/modules/legal/application/camera
 import { ConsentService } from '../../src/modules/legal/application/consent.service.js';
 import { InstitutionAccessService } from '../../src/modules/institutions/application/institution-access.service.js';
 import { InstitutionAdministrationService } from '../../src/modules/institutions/application/institution-administration.service.js';
+import { InstitutionAdministratorsService } from '../../src/modules/institutions/application/institution-administrators.service.js';
 import { InstitutionProfileService } from '../../src/modules/institutions/application/institution-profile.service.js';
 import { MembershipService } from '../../src/modules/institutions/application/membership.service.js';
 import { TeacherService } from '../../src/modules/institutions/application/teacher.service.js';
@@ -274,6 +275,21 @@ export function createAuthFakes() {
     audit,
     clock,
   );
+  const links = new PasswordLinkService(
+    passwordTokens,
+    clock,
+    'https://app.example.com',
+  );
+  const administrators = new InstitutionAdministratorsService(
+    schools.institutions,
+    schools.memberships,
+    membershipService,
+    users,
+    links,
+    audit,
+    emailSender,
+    transactions,
+  );
   const profiles = new GetMyProfileUseCase(
     documents,
     consents,
@@ -285,11 +301,6 @@ export function createAuthFakes() {
     accessTokens,
     profiles,
     clock,
-  );
-  const links = new PasswordLinkService(
-    passwordTokens,
-    clock,
-    'https://app.example.com',
   );
   const redeemer = new PasswordLinkRedeemer(
     users,
@@ -359,14 +370,13 @@ export function createAuthFakes() {
       schools.institutions,
       schools.memberships,
     ),
+    administrators,
     institutions: new InstitutionAdministrationService(
       schools.institutions,
       schools.memberships,
       membershipService,
-      users,
-      links,
+      administrators,
       audit,
-      emailSender,
       transactions,
     ),
     teachers: new TeacherService(

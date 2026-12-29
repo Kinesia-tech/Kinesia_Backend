@@ -27,7 +27,8 @@ export interface MyMembership {
   };
 }
 
-export type EndReason = 'TEACHER_REMOVED' | 'ACCOUNT_DELETED';
+export type EndReason =
+  'TEACHER_REMOVED' | 'ADMINISTRATOR_REMOVED' | 'ACCOUNT_DELETED';
 
 /** Every start and end of a membership goes through here, so the audit log has the whole history. */
 export class MembershipService {
@@ -133,27 +134,27 @@ export class MembershipService {
     for (const { membership, institution } of active) {
       if (
         membership.role === MembershipRole.InstitutionAdmin &&
-        institution.status !== InstitutionStatus.Deleted &&
-        !(await this.hasAnotherAdministrator(institution.id, userId))
+        institution.status !== InstitutionStatus.Deleted
       ) {
-        throw new LastInstitutionAdminError();
+        await this.assertNotLastAdministrator(institution.id, userId);
       }
       await this.end(actorId, membership, 'ACCOUNT_DELETED');
     }
   }
 
-  private async hasAnotherAdministrator(
+  /** Only another active account counts (DEC-66). Call it while holding the institution. */
+  async assertNotLastAdministrator(
     institutionId: string,
     userId: string,
-  ): Promise<boolean> {
+  ): Promise<void> {
     for (const other of await this.memberships.listActiveByRole(
       institutionId,
       MembershipRole.InstitutionAdmin,
     )) {
       if (other.userId === userId) continue;
       const account = await this.users.findById(other.userId);
-      if (account?.status === UserStatus.Active) return true;
+      if (account?.status === UserStatus.Active) return;
     }
-    return false;
+    throw new LastInstitutionAdminError();
   }
 }

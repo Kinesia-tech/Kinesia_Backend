@@ -94,6 +94,7 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-65 | Eliminar un colegio no cambia sus membresías: deja de existir para todos y, si se reactiva, cada persona recupera su lugar. Eliminar una cuenta sí termina sus membresías, y reactivarla no las devuelve | Eliminar un colegio por error se puede deshacer. En una cuenta, volver a un colegio lo decide el colegio | 🔧 |
 | DEC-66 | Nadie, ni el administrador general, puede eliminar la cuenta de la última persona que administra un colegio: `409 LAST_INSTITUTION_ADMIN`. Solo cuenta otra con la cuenta activa. No aplica si el colegio está eliminado. Suspender o banear la cuenta sí se permite | Un colegio no debe quedar sin quien lo administre, y bloquear a alguien debe ser siempre posible. Ver PEN-14 | 🔧 |
 | DEC-67 | El filtro por rol de colegio en `GET /admin/users` y la lista de miembros unen `users` con las membresías en SQL, por el nombre de la tabla y solo para leer | Buscar y paginar sobre dos tablas no se puede hacer con dos consultas separadas. Los módulos siguen sin importar entidades ajenas (DEC-48) | 🔧 |
+| DEC-68 | Un colegio puede tener varias personas que lo administran. Solo el administrador general las agrega, por correo, o las retira. Una cuenta creada que aún no se activa cuenta como administradora. Un colegio eliminado que se quedó sin nadie no se reactiva hasta agregar a alguien. El enlace de activación se renueva para una persona concreta si hay varias sin activar | Permite reemplazar a quien administra sin dejar el colegio solo. Entregar el enlace de otra persona daría acceso a su cuenta. Resuelve PEN-14 | 👤 la regla, 🔧 el detalle |
 
 ---
 
@@ -112,9 +113,9 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | PEN-09 | Revisar los textos legales y completar los datos del responsable | Yaila y docente | Antes de publicar | Borrador v1.0 |
 | PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
 | PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | **Resuelto** (2026-12-23) | No existe en ninguna rama; se construye desde cero |
-| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están. Confirmadas por Andrés: DEC-24, DEC-28 y DEC-36 (2026-12-29) |
+| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están. Confirmadas por Andrés: DEC-24, DEC-28, DEC-36 y DEC-63 a DEC-67 (2026-12-29) |
 | PEN-13 | Crear en Backblaze el bucket privado y su llave, completar `STORAGE_*` y ejecutar los scripts de CORS y comprobación | Andrés | **Resuelto** (2026-12-29) | `storage:cors` y `storage:check` terminaron bien, con las 9 comprobaciones en OK. El CORS se repite en la etapa 12 con la dirección pública |
-| PEN-14 | Cómo agregar o cambiar a quien administra un colegio. El contrato no tiene ese endpoint, así que cada colegio tiene una sola persona que lo administra, sin reemplazo | Andrés | Antes de la etapa 11 | Se elimina y se crea el colegio, o se corrige en la base |
+| PEN-14 | Cómo agregar o cambiar a quien administra un colegio | Andrés | **Resuelto** (2026-12-29) | Ver DEC-68 |
 
 ---
 

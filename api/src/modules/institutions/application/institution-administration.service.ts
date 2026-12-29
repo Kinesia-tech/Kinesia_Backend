@@ -1,29 +1,22 @@
-import type { EmailSender } from '../../../shared/domain/email-sender.port.js';
 import { MembershipRole } from '../../../shared/domain/membership-role.js';
 import { createWithPublicCode } from '../../../shared/domain/public-code.js';
 import type { TransactionRunner } from '../../../shared/domain/transaction-runner.port.js';
 import type { AuditService } from '../../audit/application/audit.service.js';
 import type { AuditAction } from '../../audit/domain/audit-entry.js';
-import type { PasswordLinkService } from '../../auth/application/password-link.service.js';
-import { PasswordTokenPurpose } from '../../auth/domain/password-token.js';
-import type { UserRepository } from '../../users/domain/user.repository.js';
+import { normalizeEmail } from '../../users/domain/user.js';
 import {
-  EmailTakenError,
-  normalizeEmail,
-  PlatformRole,
-  type User,
-  UserStatus,
-} from '../../users/domain/user.js';
-import {
-  AlreadyActivatedError,
   type Institution,
   InstitutionDeletedError,
   InstitutionNotFoundError,
   InstitutionStatus,
+  InstitutionWithoutAdministratorError,
 } from '../domain/institution.js';
 import type { InstitutionRepository } from '../domain/institution.repository.js';
-import { AdministratorNotActiveError } from '../domain/membership.js';
 import type { MembershipRepository } from '../domain/membership.repository.js';
+import {
+  assertUsable,
+  type InstitutionAdministratorsService,
+} from './institution-administrators.service.js';
 import type { MembershipService } from './membership.service.js';
 
 const ACTIONS: Record<InstitutionStatus, AuditAction> = {
@@ -46,10 +39,8 @@ export class InstitutionAdministrationService {
     private readonly institutions: InstitutionRepository,
     private readonly memberships: MembershipRepository,
     private readonly membershipService: MembershipService,
-    private readonly users: UserRepository,
-    private readonly links: PasswordLinkService,
+    private readonly administrators: InstitutionAdministratorsService,
     private readonly audit: AuditService,
-    private readonly emailSender: EmailSender,
     private readonly transactions: TransactionRunner,
   ) {}
 
@@ -57,82 +48,39 @@ export class InstitutionAdministrationService {
   async create(
     input: CreateInstitutionInput,
   ): Promise<{ institution: Institution; activationUrl: string | null }> {
-    const { institution, administrator, activationUrl } =
-      await this.transactions.run(async () => {
-        const { user, isNew } = await this.findOrCreateAdministrator(input);
-        const institution = await createWithPublicCode('INS', (code) =>
-          this.institutions.create({
-            code,
-            name: input.name,
-            contactEmail: normalizeEmail(input.contactEmail),
-          }),
-        );
-        await this.audit.record({
-          actorUserId: input.actorId,
-          action: 'institution.created',
-          entityType: 'institution',
-          entityId: institution.id,
-          institutionId: institution.id,
-          metadata: { administratorId: user.id, newAccount: isNew },
-        });
-        await this.membershipService.start({
-          actorId: input.actorId,
-          institutionId: institution.id,
-          userId: user.id,
-          role: MembershipRole.InstitutionAdmin,
-        });
-        return {
-          institution,
-          administrator: user,
-          activationUrl: isNew
-            ? await this.links.create(user.id, PasswordTokenPurpose.Activation)
-            : null,
-        };
+    const { institution, account } = await this.transactions.run(async () => {
+      const account = await this.administrators.prepareAccount(
+        input.adminEmail,
+        input.adminName,
+      );
+      const institution = await createWithPublicCode('INS', (code) =>
+        this.institutions.create({
+          code,
+          name: input.name,
+          contactEmail: normalizeEmail(input.contactEmail),
+        }),
+      );
+      await this.audit.record({
+        actorUserId: input.actorId,
+        action: 'institution.created',
+        entityType: 'institution',
+        entityId: institution.id,
+        institutionId: institution.id,
+        metadata: {
+          administratorId: account.user.id,
+          newAccount: account.activationUrl !== null,
+        },
       });
-
-    // Outside the transaction: a failed email does not undo anything (INSTRUCTIONS §13).
-    if (activationUrl) {
-      await this.sendActivation(administrator, institution, activationUrl);
-    } else {
-      await this.emailSender.send({
-        to: administrator.email,
-        subject: 'Ahora administras un colegio en Kinesia',
-        text: [
-          `Hola, ${administrator.firstName}:`,
-          `Tu cuenta ahora administra el colegio ${institution.name}. Entra con tu contraseña de siempre.`,
-        ].join('\n\n'),
+      await this.membershipService.start({
+        actorId: input.actorId,
+        institutionId: institution.id,
+        userId: account.user.id,
+        role: MembershipRole.InstitutionAdmin,
       });
-    }
-    return { institution, activationUrl };
-  }
-
-  /** Earlier links stop working. */
-  async renewActivationLink(
-    actorId: string,
-    institutionId: string,
-  ): Promise<string> {
-    const { administrator, institution, activationUrl } =
-      await this.transactions.run(async () => {
-        const institution = await this.getUsable(institutionId);
-        const administrator =
-          await this.lockPendingAdministrator(institutionId);
-        await this.links.consumeAllOfUser(administrator.id);
-        const activationUrl = await this.links.create(
-          administrator.id,
-          PasswordTokenPurpose.Activation,
-        );
-        await this.audit.record({
-          actorUserId: actorId,
-          action: 'institution.activation_link_renewed',
-          entityType: 'institution',
-          entityId: institutionId,
-          institutionId,
-          metadata: { administratorId: administrator.id },
-        });
-        return { administrator, institution, activationUrl };
-      });
-    await this.sendActivation(administrator, institution, activationUrl);
-    return activationUrl;
+      return { institution, account };
+    });
+    await this.administrators.notify(account, institution);
+    return { institution, activationUrl: account.activationUrl };
   }
 
   async update(
@@ -188,6 +136,18 @@ export class InstitutionAdministrationService {
       ) {
         throw new InstitutionDeletedError();
       }
+      if (
+        status === InstitutionStatus.Active &&
+        (
+          await this.memberships.listActiveByRole(
+            institutionId,
+            MembershipRole.InstitutionAdmin,
+          )
+        ).length === 0
+      ) {
+        // Its administrators deleted their accounts while it was deleted.
+        throw new InstitutionWithoutAdministratorError();
+      }
       await this.institutions.updateStatus(institutionId, status);
       await this.audit.record({
         actorUserId: actorId,
@@ -201,90 +161,8 @@ export class InstitutionAdministrationService {
     });
   }
 
-  private async findOrCreateAdministrator(
-    input: CreateInstitutionInput,
-  ): Promise<{ user: User; isNew: boolean }> {
-    const existing = await this.users.findByEmail(input.adminEmail);
-    if (existing) return this.useExisting(existing.id);
-    try {
-      const user = await createWithPublicCode('KIN', (userCode) =>
-        this.users.create({
-          userCode,
-          firstName: input.adminName,
-          lastName: null,
-          email: input.adminEmail,
-          passwordHash: null,
-          birthDate: null,
-          platformRole: PlatformRole.User,
-        }),
-      );
-      return { user, isNew: true };
-    } catch (error) {
-      if (!(error instanceof EmailTakenError)) throw error;
-      // The person registered a moment ago, between the search and the insert.
-      const registered = await this.users.findByEmail(input.adminEmail);
-      if (!registered) throw error;
-      return this.useExisting(registered.id);
-    }
-  }
-
-  private async useExisting(
-    userId: string,
-  ): Promise<{ user: User; isNew: false }> {
-    // Locked, so the account cannot be deleted while it receives the institution.
-    const user = await this.users.lockById(userId);
-    if (user?.status !== UserStatus.Active) {
-      throw new AdministratorNotActiveError();
-    }
-    return { user, isNew: false };
-  }
-
-  private async lockPendingAdministrator(institutionId: string): Promise<User> {
-    for (const { userId } of await this.memberships.listActiveByRole(
-      institutionId,
-      MembershipRole.InstitutionAdmin,
-    )) {
-      // The lock waits for an activation in progress.
-      const user = await this.users.lockById(userId);
-      if (user?.status === UserStatus.Active && user.passwordHash === null) {
-        return user;
-      }
-    }
-    throw new AlreadyActivatedError();
-  }
-
-  private async getUsable(id: string): Promise<Institution> {
-    return assertUsable(await this.institutions.findById(id));
-  }
-
   private async lockUsable(id: string): Promise<Institution> {
     const [institution] = await this.institutions.lockByIds([id]);
     return assertUsable(institution);
   }
-
-  private sendActivation(
-    administrator: User,
-    institution: Institution,
-    link: string,
-  ): Promise<boolean> {
-    return this.emailSender.send({
-      to: administrator.email,
-      subject: 'Activa la cuenta de tu colegio en Kinesia',
-      text: [
-        `Hola, ${administrator.firstName}:`,
-        `Esta cuenta administra el colegio ${institution.name}. Para definir tu contraseña, abre este enlace. Vence en 7 días y solo sirve una vez:`,
-        link,
-      ].join('\n\n'),
-    });
-  }
-}
-
-function assertUsable(
-  institution: Institution | null | undefined,
-): Institution {
-  if (!institution) throw new InstitutionNotFoundError();
-  if (institution.status === InstitutionStatus.Deleted) {
-    throw new InstitutionDeletedError();
-  }
-  return institution;
 }

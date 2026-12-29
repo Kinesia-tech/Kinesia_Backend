@@ -73,7 +73,7 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `LAST_ADMINISTRATOR`, `LAST_INSTITUTION_ADMIN`, `OWN_ACCOUNT`, `ACCOUNT_DELETED` | Mensaje |
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
 | `PERSON_NOT_FOUND`, `ALREADY_MEMBER`, `ACTIVE_STUDENT` | Mensaje al nombrar un profesor |
-| `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `INSTITUTION_DELETED` | Mensaje al administrar colegios |
+| `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `SEVERAL_PENDING_ADMINISTRATORS`, `INSTITUTION_DELETED`, `INSTITUTION_WITHOUT_ADMIN` | Mensaje al administrar colegios |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
 | `CAMERA_CONSENT_REQUIRED` | Abrir el aviso de cámara |
@@ -143,6 +143,17 @@ interface Institution {
   logoUrl: string | null      // vence en 15 minutos
   status: 'ACTIVE' | 'SUSPENDED' | 'DELETED'
   createdAt: string
+}
+
+interface InstitutionAdministrator {
+  membershipId: string
+  userCode: string
+  firstName: string
+  lastName: string | null
+  email: string
+  status: AccountStatus
+  pendingActivation: boolean  // aún no abre su enlace: se puede renovar
+  joinedAt: string
 }
 
 interface Member {
@@ -421,8 +432,11 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 | `GET /admin/institutions?status&search&page&pageSize` | → `Page<Institution>`, primero los más nuevos. `search`: nombre, correo de contacto o código |
 | `POST /admin/institutions` | `{ name, contactEmail, adminEmail, adminName }` → `201 { institution, activationUrl }` |
 | `PATCH /admin/institutions/:id` | `{ name?, contactEmail? }` → `Institution` |
-| `POST /admin/institutions/:id/activation-link` | → `201 { activationUrl }`. Anula los enlaces anteriores. Si la cuenta ya se activó, `409 ALREADY_ACTIVATED` |
-| `PATCH /admin/institutions/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED', reason? }` → `Institution`. `ACTIVE` también recupera un colegio eliminado, con sus miembros |
+| `POST /admin/institutions/:id/activation-link` | `{ membershipId? }` (cuerpo opcional) → `201 { activationUrl }`. Anula los enlaces anteriores. Si la cuenta ya se activó, `409 ALREADY_ACTIVATED`. Si hay varias sin activar y no se indica cuál, `409 SEVERAL_PENDING_ADMINISTRATORS` |
+| `GET /admin/institutions/:id/administrators` | → `InstitutionAdministrator[]` |
+| `POST /admin/institutions/:id/administrators` | `{ adminEmail, adminName }` → `201 { administrator, activationUrl }`. Si ya tiene un rol en ese colegio, `409` |
+| `DELETE /admin/institutions/:id/administrators/:membershipId` | → `204`. Si es la última persona, `409 LAST_INSTITUTION_ADMIN` |
+| `PATCH /admin/institutions/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED', reason? }` → `Institution`. `ACTIVE` también recupera un colegio eliminado, con sus miembros. Si se quedó sin quien lo administre, `409 INSTITUTION_WITHOUT_ADMIN`: agrega a alguien primero |
 | `DELETE /admin/institutions/:id` | → `204`. Deja de existir para sus miembros |
 | `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN`, `USER` o un rol de colegio (`MembershipRole`), que busca en cualquier colegio. `search`: nombre, correo o código |
 | `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada, pero no sus membresías |
