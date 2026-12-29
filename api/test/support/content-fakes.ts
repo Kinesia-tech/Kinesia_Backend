@@ -6,6 +6,7 @@ import { CheckContentFilesUseCase } from '../../src/modules/content/application/
 import { ContentAdministrationService } from '../../src/modules/content/application/content-administration.service.js';
 import { ContentFilesService } from '../../src/modules/content/application/content-files.service.js';
 import { DictionaryService } from '../../src/modules/content/application/dictionary.service.js';
+import { ImportContentUseCase } from '../../src/modules/content/application/import-content.use-case.js';
 import { LoadCatalogUseCase } from '../../src/modules/content/application/load-catalog.use-case.js';
 import {
   type Category,
@@ -193,6 +194,8 @@ export function createContentFakes() {
         .filter(
           (row) =>
             (!filters.id || row.id === filters.id) &&
+            (!filters.categoryId || row.categoryId === filters.categoryId) &&
+            (!filters.search || row.label.includes(filters.search)) &&
             (!filters.status || row.status === filters.status),
         )
         .map(details);
@@ -243,6 +246,13 @@ export function createContentFakes() {
       },
       storage,
       clock,
+    ),
+    importer: new ImportContentUseCase(
+      contents,
+      catalog,
+      contentFiles,
+      administration,
+      storage,
     ),
     load: new LoadCatalogUseCase(catalog, contents, transactions),
     check: new CheckContentFilesUseCase(contents, storage),

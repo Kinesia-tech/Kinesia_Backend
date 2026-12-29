@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SEEDS } from '../../src/database/seeds/seeds.js';
+import { ImportContentUseCase } from '../../src/modules/content/application/import-content.use-case.js';
+import { LocalVideoFolder } from '../../src/modules/content/infrastructure/local-video-folder.js';
 import { type AuthApp, startAuthApp } from '../support/auth-app.js';
 import { IMAGES } from '../support/images.js';
 import { mp4 } from '../support/videos.js';
@@ -481,6 +486,44 @@ describe('content (e2e)', { timeout: 30_000 }, () => {
     ])('rejects %j', async (body, field) => {
       expect((await create(body)).body).toMatchObject({ details: [{ field }] });
     });
+  });
+
+  it('content:import loads a folder once, and leaves drafts', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'kinesia-import-'));
+    try {
+      const video = mp4({ data: 'imported' });
+      await writeFile(join(folder, 'letra_enie.mp4'), video);
+      await writeFile(join(folder, 'mi_mama.mp4'), mp4({ data: 'mom' }));
+      await writeFile(join(folder, 'notas.txt'), 'not a video');
+      const run = async (apply: boolean) => {
+        const report = await t.app.get(ImportContentUseCase).execute({
+          csv: 'archivo,texto,tipo,categoria,movimiento\nletra_enie.mp4,Ñ,LETRA,Abecedario,\nmi_mama.mp4,Mi mamá,PALABRA,Familia,DINAMICO',
+          folder: new LocalVideoFolder(folder),
+          apply,
+        });
+        expect(report.unusedFiles).toEqual([]);
+        return report.rows.map((row) => row.outcome);
+      };
+      const count = async () =>
+        (
+          await t.query<{ n: number }>(
+            'SELECT count(*)::int AS n FROM contents',
+          )
+        )[0]?.n;
+      const before = await count();
+      expect(await run(false)).toEqual(['add-video', 'create']);
+      expect(await count()).toBe(before);
+      expect(await run(true)).toEqual(['add-video', 'create']);
+      expect(await run(true)).toEqual(['unchanged', 'unchanged']);
+      expect(await count()).toBe(Number(before) + 1);
+      const [row] = await t.query<{ status: string; video_key: string }>(
+        `SELECT status, video_key FROM contents WHERE slug = 'letra-enie'`,
+      );
+      expect(row?.status).toBe('DRAFT');
+      expect(t.s3.versionsOf(row?.video_key ?? '')).toBe(1);
+    } finally {
+      await rm(folder, { recursive: true });
+    }
   });
 
   it('creates and edits categories', async () => {

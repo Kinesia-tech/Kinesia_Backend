@@ -24,6 +24,7 @@ import { CheckContentFilesUseCase } from './application/check-content-files.use-
 import { ContentAdministrationService } from './application/content-administration.service.js';
 import { ContentFilesService } from './application/content-files.service.js';
 import { DictionaryService } from './application/dictionary.service.js';
+import { ImportContentUseCase } from './application/import-content.use-case.js';
 import { LoadCatalogUseCase } from './application/load-catalog.use-case.js';
 import {
   CATALOG_REPOSITORY,
@@ -139,6 +140,30 @@ import { ContentController } from './presentation/content.controller.js';
       useFactory: (contents: ContentRepository, storage: FileStorage) =>
         new CheckContentFilesUseCase(contents, storage),
       inject: [CONTENT_REPOSITORY, FILE_STORAGE],
+    },
+    {
+      provide: ImportContentUseCase,
+      useFactory: (
+        contents: ContentRepository,
+        catalog: CatalogRepository,
+        files: ContentFilesService,
+        administration: ContentAdministrationService,
+        storage: FileStorage,
+      ) =>
+        new ImportContentUseCase(
+          contents,
+          catalog,
+          files,
+          administration,
+          storage,
+        ),
+      inject: [
+        CONTENT_REPOSITORY,
+        CATALOG_REPOSITORY,
+        ContentFilesService,
+        ContentAdministrationService,
+        FILE_STORAGE,
+      ],
     },
   ],
 })
