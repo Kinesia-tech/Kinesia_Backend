@@ -1,0 +1,7 @@
+# Entrenamiento, exportación ONNX e inferencia del modelo de señas.
+-r requirements.txt
+numpy>=2.0,<3.0.0
+scikit-learn>=1.5,<2.0.0
+onnx>=1.17,<2.0.0
+onnxruntime>=1.20,<2.0.0
+skl2onnx>=1.18,<2.0.0

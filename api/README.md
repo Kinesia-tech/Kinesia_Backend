@@ -46,15 +46,9 @@ Al traer cambios de otra etapa, repite `npm ci`, `npm run migration:run` y `npm 
 
 ## Acceso de administrador (solo local)
 
-| Correo | Contraseña |
-|---|---|
-| `admin@kinesia.local` | `KinesiaLocal2026` |
+`npm run seed` crea el administrador usando `ADMIN_EMAIL` y `ADMIN_PASSWORD` de tu archivo `.env` (no se publican contraseñas en la documentación). Para usar Swagger, inicia sesión en `POST /auth/login` con las credenciales de tu `.env`, copia el `accessToken` y pégalo en **Authorize**.
 
-Lo crea `npm run seed`, con `ADMIN_EMAIL` y `ADMIN_PASSWORD` de tu `.env`. Para usar Swagger, inicia sesión en `POST /auth/login`, copia el `accessToken` y pégalo en **Authorize**.
-
-**Estas credenciales son públicas y sirven solo para desarrollo.** El seed rechaza esa contraseña en producción, que usa otras, definidas en la etapa 12.
-
-Si el administrador ya existe, el seed no cambia su contraseña.
+**El seed rechaza contraseñas de ejemplo en producción.** Si el administrador ya existe, el seed no cambia su contraseña.
 
 ## Cargar videos por lotes
 

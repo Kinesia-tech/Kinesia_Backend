@@ -35,7 +35,8 @@ def recognize(payload: RecognizeRequest, _: InternalKeyDep) -> RecognizeResponse
 
     No se persiste ningún dato: la petición se procesa en memoria y se descarta.
     """
-    predictor = get_predictor(get_settings().predictor)
+    settings = get_settings()
+    predictor = get_predictor(settings.predictor, settings.model_path, settings.labels_path)
 
     try:
         hands = normalize_hands(payload.hands)

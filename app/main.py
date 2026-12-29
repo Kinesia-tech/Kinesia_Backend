@@ -1,14 +1,28 @@
 """Punto de entrada de la aplicación FastAPI (Kinesia Backend)."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import api_router
 from app.api.v1.health import router as health_router
 from app.core.config import CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, get_settings
+from app.ml.predictor import get_predictor
 
 settings = get_settings()
-app = FastAPI(title=settings.app_name, version="0.1.0")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Carga el modelo una sola vez al arrancar si PREDICTOR=model."""
+    current = get_settings()
+    if current.predictor == "model":
+        app.state.predictor = get_predictor("model", current.model_path, current.labels_path)
+    yield
+
+
+app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
 # CORS restringido: solo orígenes configurados (nunca `*`), solo los métodos y
 # cabeceras que la aplicación usa y sin credenciales (la autenticación es por

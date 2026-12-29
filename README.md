@@ -1,126 +1,129 @@
 # Kinesia Backend
 
-API construida con **FastAPI** y **Python**, configurada con **GitHub Actions (CI/CD)**, **Docker** y despliegue en **AWS (Amazon ECR + AWS App Runner)**.
+Backend repository for **Kinesia**, composed of two services:
 
-> **Nota sobre AWS Amplify:** AWS Amplify Hosting despliega aplicaciones frontend/SSR Node.js, por lo que para alojar un backend **FastAPI (Python)** en AWS con la misma simplicidad, el pipeline CD publica el contenedor en **Amazon ECR** y dispara el despliegue en **AWS App Runner**.
+- **Core API (`api/`)** — NestJS + TypeORM + PostgreSQL 16 (`http://localhost:3000/api/v1`)
+- **Sign Recognition Service (`app/`)** — FastAPI + Python 3.12 (`http://localhost:8000`)
 
-## Desarrollo local
+## Project Structure
+
+```text
+Kinesia_Backend/
+├── api/                         # Core API (NestJS + PostgreSQL)
+│   ├── docker/postgres/         # PostgreSQL init script (creates kinesia_test DB)
+│   ├── docs/                    # Architecture, data model, and API contracts
+│   ├── scripts/                 # Migration helper scripts
+│   ├── src/
+│   │   ├── cli/                 # Content and storage CLI scripts
+│   │   ├── config/              # Environment validation and settings
+│   │   ├── database/            # TypeORM data source, migrations, and seeds
+│   │   ├── modules/             # auth, users, institutions, classrooms, content,
+│   │   │                        # legal, progress, audit, health
+│   │   ├── shared/              # Shared ports, adapters, and HTTP filters
+│   │   └── main.ts
+│   ├── test/                    # Unit, architecture, integration, and e2e tests
+│   ├── .env.example             # Core API & PostgreSQL env variables
+│   ├── docker-compose.yml       # Local PostgreSQL 16 (port 5433)
+│   └── package.json
+├── app/                         # Sign Recognition Service (FastAPI + Python)
+│   ├── api/v1/                  # /health and /v1/recognize endpoints
+│   ├── core/                    # Settings (.env) and X-Internal-API-Key auth
+│   ├── ml/                      # Landmark normalization, labels, and predictor
+│   ├── schemas/                 # Pydantic request/response schemas
+│   └── main.py
+├── data/                        # Landmark datasets (JSONL)
+├── models/                      # ONNX model artifacts (sign_model.onnx, labels.json)
+├── scripts/                     # Data collection and model training scripts
+├── tests/                       # Pytest test suite
+├── .env.example                 # FastAPI service env variables
+├── Dockerfile
+├── pyproject.toml
+├── requirements.txt
+├── requirements-dev.txt
+└── requirements-ml.txt
+```
+
+## Prerequisites
+
+- **Node.js 22** (`>= 22.12.0`) and **npm**
+- **Docker** (running, with Docker Compose)
+- **Python 3.12**
+
+## Where Environment & Database Variables Live
+
+- **PostgreSQL & Core API:** [`api/.env.example`](api/.env.example)
+  - Database variables (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `DATABASE_SSL`) are read directly by `api/docker-compose.yml` and NestJS from `api/.env`. Set your own password in `api/.env` and keep `POSTGRES_*` aligned with `DATABASE_URL` and `DATABASE_MIGRATION_URL`.
+  - Also contains `JWT_ACCESS_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `EMAIL_PROVIDER=console` (logs emails to terminal), and `STORAGE_*` (default `replace-me` values allow local startup; real Backblaze B2 keys are only needed for uploading/reading media).
+- **Sign Recognition Service (FastAPI):** [`.env.example`](.env.example)
+  - Contains `APP_NAME`, `APP_ENV`, `CORS_ORIGINS`, `INTERNAL_API_KEY`, `PREDICTOR` (`stub` or `model`), `MODEL_PATH`, `LABELS_PATH`, plus the PostgreSQL reference variables (`POSTGRES_*`, `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `DATABASE_SSL`) and optional `STORAGE_*` variables for video extraction scripts.
+
+## Step-by-Step Setup
+
+### 1. Clone the repository
 
 ```bash
+git clone <repository-url>
+cd Kinesia_Backend
+```
+
+### 2. Set up PostgreSQL and start the Core API (`api/`)
+
+```bash
+cd api
+cp .env.example .env
+# Edit api/.env with your local POSTGRES_*, DATABASE_URL, DATABASE_MIGRATION_URL, JWT_ACCESS_SECRET, and ADMIN_* values
+npm ci
+docker compose up -d --wait
+npm run migration:run
+npm run seed
+npm run start:dev
+```
+
+### 3. Set up and start the Sign Recognition Service (new terminal at repo root)
+
+**Windows (PowerShell):**
+```powershell
 python -m venv .venv
-# Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-cp .env.example .env   # y editar INTERNAL_API_KEY
+cp .env.example .env
+# Edit .env with your INTERNAL_API_KEY
 uvicorn app.main:app --reload
 ```
 
-Abre `http://localhost:8000/docs` (Swagger) y prueba `GET /health`, que debe
-responder `{"status":"ok"}`.
-
-## Estructura del proyecto
-
-```
-app/
-├── main.py          # instancia FastAPI, CORS y registro de routers
-├── api/v1/          # rutas: health.py (GET /health), recognize.py (POST /v1/recognize)
-├── core/            # config.py (Settings desde .env) y security.py (X-Internal-API-Key)
-├── ml/              # predictor.py (contrato Predictor + stub + modelo real pendiente)
-│                    # y normalization.py (centra en la muñeca y escala los 21 puntos)
-└── schemas/         # modelos Pydantic: recognize.py, health.py
-tests/               # pytest (rutas, .env, reconocimiento, predictor, normalización)
-```
-
-## Rutas
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/` | Mensaje de bienvenida |
-| GET | `/health` (y `/v1/health`) | `{"status":"ok"}` — sondeo de vida, sin clave |
-| POST | `/v1/recognize` | Reconoce la seña (requiere cabecera `X-Internal-API-Key`) |
-| GET | `/docs` | Swagger UI |
-
-## Seguridad (HU-60)
-
-- **Cabecera obligatoria** `X-Internal-API-Key` en `POST /v1/recognize`: la misma
-  clave secreta que usa NestJS (`INTERNAL_API_KEY`). Sin ella o con la clave
-  incorrecta la API responde **`401 Unauthorized`** (`{"detail":"Clave interna
-  inválida o ausente."}`). `GET /health` queda abierto para los sondeos.
-- **CORS restringido**:
-  - Solo los orígenes de `CORS_ORIGINS` (por defecto `http://localhost:5173`);
-    el comodín `*` está prohibido y la configuración falla al arrancar si aparece.
-  - Solo métodos `GET` y `POST`.
-  - Solo cabeceras `Content-Type` y `X-Internal-API-Key`.
-  - Sin credenciales (no se usan cookies).
-
-## Comandos de calidad y pruebas
-
-- `ruff check .` — Linter
-- `ruff format --check .` — Verificación de formato
-- `pytest --cov=app --cov-report=term-missing` — Tests con cobertura
-
-## API de reconocimiento de señas (HU-04 + HU-59)
-
-`POST /v1/recognize` recibe la **seña objetivo**, el **tipo de entrada** y los
-**21 puntos (x, y, z) por mano**; la clave secreta viaja en la cabecera
-`X-Internal-API-Key`:
-
+**macOS / Linux:**
 ```bash
-curl -X POST http://localhost:8000/v1/recognize \
-  -H "Content-Type: application/json" \
-  -H "X-Internal-API-Key: $INTERNAL_API_KEY" \
-  -d '{
-        "target_sign": "por-favor",
-        "input_type": "photo",
-        "hands": [[{"x":0,"y":0,"z":0}, ...21 puntos...]]
-      }'
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+# Edit .env with your INTERNAL_API_KEY
+uvicorn app.main:app --reload
 ```
 
-| Campo | Tipo | Obligatorio | Descripción |
-|---|---|---|---|
-| `target_sign` | `string` | ✅ | Seña objetivo (se compara como slug: "Por Favor" == "por-favor") |
-| `input_type` | `"photo"` \| `"sequence"` | ❌ (def. `photo`) | Foto fija o secuencia de frames |
-| `hands` | `HandLandmark[][]` | ✅ | 1 a 2 manos, cada una con **exactamente 21** puntos `{x,y,z}` |
+*(Only if using `PREDICTOR=model` or training scripts, also run `pip install -r requirements-ml.txt`.)*
 
-Respuesta `200 OK`:
+### 4. Verify everything is running
 
-```json
-{
-  "predicted_slug": "agua",
-  "confidence": 0.575,
-  "is_match": false,
-  "feedback_code": "no_match",
-  "latency_ms": 0.044
-}
+- **Core API Health:** `http://localhost:3000/api/v1/health`
+- **Core API Swagger:** `http://localhost:3000/api/docs`
+- **FastAPI Health:** `http://localhost:8000/health`
+- **FastAPI Swagger:** `http://localhost:8000/docs`
+- **PostgreSQL:** `localhost:${POSTGRES_PORT}` (read from `api/.env`)
+- **Local Admin Login (`POST /api/v1/auth/login`):** uses `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `api/.env`
+
+## Tests
+
+**Core API (`api/`):**
+```bash
+cd api
+npm run lint && npm run typecheck
+npm run test:cov
+npm run test:e2e
 ```
 
-`feedback_code` ∈ `ok` | `low_confidence` | `unknown_sign` | `no_match`.
-
-**Los puntos se ajustan antes de predecir** (Scrum 61 + 62): se restan a la
-muñeca (punto 0) y se dividen por el tamaño de la mano (distancia muñeca →
-nudillo del dedo medio, punto 9). Así la predicción no cambia si la mano se
-mueve de sitio o se aleja de la cámara, y el frontend puede mandar las
-coordenadas crudas de MediaPipe. Una mano degenerada (21 puntos iguales)
-responde `422` con el motivo en `detail`.
-
-`401` si falta/es incorrecta la clave y `422` si los datos están incompletos:
-el detalle dice **qué campo faltó**, p. ej.
-`{"detail":[{"type":"missing","loc":["body","target_sign"],"msg":"Field required"}]}`.
-Detalle completo en [`documentacion.txt`](documentacion.txt).
-
-Variables de entorno nuevas: `INTERNAL_API_KEY` (obligatoria en producción) y
-`PREDICTOR` (`stub` | `model`).
-
-## CI/CD con GitHub Actions + AWS
-
-- **CI** (`.github/workflows/ci.yml`): se ejecuta en `push` y `pull_request` hacia `main` y `develop` (Ruff lint/format, Pytest y verificación de `docker build`).
-- **CD** (`.github/workflows/cd.yml`): se ejecuta en `push` a `main` o manualmente (`workflow_dispatch`). Valida el código, sube la imagen Docker a **Amazon ECR** y actualiza el servicio en **AWS App Runner**.
-
-### Configuración requerida en GitHub (`Settings > Secrets and variables > Actions`)
-
-**Secrets:**
-- `AWS_ACCESS_KEY_ID` — Access key de IAM con permisos de ECR y App Runner
-- `AWS_SECRET_ACCESS_KEY` — Secret access key de IAM
-- `AWS_REGION` — Región de AWS (ej. `us-east-1`)
-- `ECR_REPOSITORY` — Nombre del repositorio en Amazon ECR (ej. `kinesia-backend`)
-- `APPRUNNER_SERVICE_ARN` — *(Opcional si App Runner tiene auto-deploy por ECR)* ARN del servicio en AWS App Runner
+**Sign Recognition Service (repo root, `.venv` active):**
+```bash
+ruff check . && ruff format --check .
+pytest --cov=app --cov-report=term-missing
+```
