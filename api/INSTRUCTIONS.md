@@ -273,6 +273,7 @@ Dos niveles: `platform_role` para el administrador general y **membresía** para
 ### Profesores
 
 - El colegio o el administrador nombra profesor a una persona con su código `KIN-`. Es inmediato y se le avisa por correo.
+- Hay una sola membresía por persona y colegio. Al volver se reactiva la misma, y el historial de entradas y salidas queda en auditoría (DEC-61).
 - Una persona tiene un solo rol por colegio, pero puede tener roles distintos en colegios distintos.
 - Para nombrar profesor a quien es estudiante en ese colegio, primero deben terminar sus clases como estudiante: `409`.
 - Retirar a un profesor no borra sus clases. Una clase puede quedar sin profesor o tener varios.
@@ -495,6 +496,11 @@ Si el envío falla, la operación principal **no** se deshace: se registra el er
 - Cobertura mínima: 90 % en `domain` y `application`.
 - Las reglas de tiempo usan un puerto `Clock` para poder controlarlas.
 
+### Migraciones
+
+- Cada etapa crea sus propias tablas (DEC-60).
+- **Nunca se edita ni se borra una migración ya fusionada en `develop`.** Otras bases ya la ejecutaron y no volverían a hacerlo. Una corrección va en una migración nueva.
+
 ### Git
 
 - Una rama por etapa: `feature/stage-05-classrooms`.
@@ -520,6 +526,7 @@ Si el envío falla, la operación principal **no** se deshace: se registra el er
 - [ ] Migraciones probadas: ejecutar, revertir y ejecutar otra vez
 - [ ] Swagger y `docs/FRONTEND_INTEGRATION.md` coinciden con el código
 - [ ] Decisiones y pendientes nuevos anotados en `docs/DECISIONS.md`
+- [ ] Tabla "Estado de las etapas" de `STAGES.md` actualizada
 - [ ] PR abierto
 
 ### Reporte de etapa
@@ -529,6 +536,7 @@ Si el envío falla, la operación principal **no** se deshace: se registra el er
 3. Decisiones tomadas que no estaban escritas.
 4. Pendientes y dudas para el encargado.
 5. Enlace del PR y de cuál depende.
+6. **Cambios a lo ya acordado:** qué se modificó o eliminó de etapas anteriores (código, contrato, datos o documentos) y por qué. Si no hubo, se dice.
 
 ---
 

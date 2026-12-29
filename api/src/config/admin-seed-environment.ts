@@ -1,8 +1,13 @@
 import { isEmail } from 'class-validator';
 import { EnvironmentValidationError, NodeEnvironment } from './environment.js';
 
-/** Value of .env.example: good enough for a local database, never for production. */
-export const EXAMPLE_ADMIN_PASSWORD = 'change-this-password';
+/** Value of .env.example and README.md: good enough for a local database, never for production. */
+export const EXAMPLE_ADMIN_PASSWORD = 'KinesiaLocal2026';
+/** Every password ever published in the repository. The git history keeps the old ones. */
+export const PUBLISHED_ADMIN_PASSWORDS: readonly string[] = [
+  EXAMPLE_ADMIN_PASSWORD,
+  'change-this-password',
+];
 const MIN_PASSWORD_LENGTH = 8;
 
 export interface AdminSeedEnvironment {
@@ -29,7 +34,7 @@ export function parseAdminSeedEnvironment(config: {
     );
   } else if (
     config.nodeEnv === NodeEnvironment.Production &&
-    password === EXAMPLE_ADMIN_PASSWORD
+    PUBLISHED_ADMIN_PASSWORDS.includes(password)
   ) {
     problems.push('ADMIN_PASSWORD must not be the example value in production');
   }

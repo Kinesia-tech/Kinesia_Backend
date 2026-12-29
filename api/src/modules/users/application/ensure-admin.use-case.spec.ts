@@ -16,6 +16,7 @@ function setup(existing: Partial<User> | null) {
     create,
     findById: () => Promise.resolve(null),
     findByEmail: () => Promise.resolve(existing as User | null),
+    findByCode: () => Promise.resolve(null),
     lockById: () => Promise.resolve(null),
     lockActiveAdministrators: () => Promise.resolve([]),
     updatePasswordHash: () => Promise.resolve(),

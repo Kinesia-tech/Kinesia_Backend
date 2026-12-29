@@ -10,10 +10,12 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
+import type { MembershipRole } from '../domain/membership-role.js';
 import { ErrorResponseDto } from './error-response.dto.js';
 
 export const IS_PUBLIC = 'access:public';
 export const REQUIRED_PLATFORM_ROLE = 'access:platform-role';
+export const REQUIRED_INSTITUTION_ROLES = 'access:institution-roles';
 
 /** What AuthGuard leaves in the request. */
 export interface AuthenticatedUser {
@@ -38,6 +40,16 @@ export const Authenticated = () =>
 export const AdminOnly = () =>
   applyDecorators(
     SetMetadata(REQUIRED_PLATFORM_ROLE, 'ADMIN'),
+    Authenticated(),
+  );
+
+/**
+ * Only active members of the institution in `:id` with one of these roles, and the general
+ * administrator. For everyone else the institution does not exist.
+ */
+export const InstitutionRoles = (...roles: MembershipRole[]) =>
+  applyDecorators(
+    SetMetadata(REQUIRED_INSTITUTION_ROLES, roles),
     Authenticated(),
   );
 

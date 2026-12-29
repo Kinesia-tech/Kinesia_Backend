@@ -25,6 +25,8 @@ import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
 } from '../auth/domain/refresh-token.repository.js';
+import { MembershipService } from '../institutions/application/membership.service.js';
+import { MembershipsModule } from '../institutions/memberships.module.js';
 import {
   LEGAL_CONSENT_REPOSITORY,
   type LegalConsentRepository,
@@ -54,6 +56,7 @@ import { UsersPersistenceModule } from './users-persistence.module.js';
     AuthPersistenceModule,
     LegalModule,
     AuditModule,
+    MembershipsModule,
   ],
   controllers: [ProfileController, AdminUsersController],
   providers: [
@@ -69,11 +72,13 @@ import { UsersPersistenceModule } from './users-persistence.module.js';
         documents: LegalDocumentRepository,
         consents: LegalConsentRepository,
         storage: FileStorage,
-      ) => new GetMyProfileUseCase(documents, consents, storage),
+        memberships: MembershipService,
+      ) => new GetMyProfileUseCase(documents, consents, storage, memberships),
       inject: [
         LEGAL_DOCUMENT_REPOSITORY,
         LEGAL_CONSENT_REPOSITORY,
         FILE_STORAGE,
+        MembershipService,
       ],
     },
     {
@@ -111,6 +116,7 @@ import { UsersPersistenceModule } from './users-persistence.module.js';
         users: UserRepository,
         refreshTokens: RefreshTokenRepository,
         passwordTokens: PasswordTokenRepository,
+        memberships: MembershipService,
         audit: AuditService,
         hasher: PasswordHasher,
         transactions: TransactionRunner,
@@ -120,6 +126,7 @@ import { UsersPersistenceModule } from './users-persistence.module.js';
           users,
           refreshTokens,
           passwordTokens,
+          memberships,
           audit,
           hasher,
           transactions,
@@ -129,6 +136,7 @@ import { UsersPersistenceModule } from './users-persistence.module.js';
         USER_REPOSITORY,
         REFRESH_TOKEN_REPOSITORY,
         PASSWORD_TOKEN_REPOSITORY,
+        MembershipService,
         AuditService,
         PASSWORD_HASHER,
         TRANSACTION_RUNNER,

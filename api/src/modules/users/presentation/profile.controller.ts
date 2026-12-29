@@ -84,7 +84,10 @@ export class ProfileController {
   @ApiOperation({ summary: 'Delete your account and close its sessions' })
   @ApiNoContentResponse()
   @ApiBadRequestResponse(errorBody)
-  @ApiConflictResponse({ ...errorBody, description: 'LAST_ADMINISTRATOR' })
+  @ApiConflictResponse({
+    ...errorBody,
+    description: 'LAST_ADMINISTRATOR or LAST_INSTITUTION_ADMIN',
+  })
   async remove(
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: DeleteAccountDto,

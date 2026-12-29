@@ -7,24 +7,19 @@ import {
   IsPhoneNumber,
   IsString,
   MaxLength,
-  ValidateIf,
 } from 'class-validator';
+import { MembershipRole } from '../../../shared/domain/membership-role.js';
+import {
+  IfNotCleared,
+  IfPresent,
+} from '../../../shared/presentation/optional.decorators.js';
 import { PaginationQueryDto } from '../../../shared/presentation/pagination-query.dto.js';
+import { ReasonDto } from '../../../shared/presentation/reason.dto.js';
 import { Trim } from '../../../shared/presentation/trim.decorator.js';
 import { VALIDATION_MESSAGES as M } from '../../../shared/presentation/validation-messages.js';
 import { PlatformRole, UserStatus } from '../domain/user.js';
 
 const NAME_MAX = 80;
-const REASON_MAX = 300;
-
-/** Unlike IsOptional, an explicit null is still validated. */
-const IfPresent = () =>
-  ValidateIf((_object, value: unknown) => value !== undefined);
-/** Null means "delete it". */
-const IfNotCleared = () =>
-  ValidateIf(
-    (_object, value: unknown) => value !== undefined && value !== null,
-  );
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ maxLength: NAME_MAX })
@@ -79,6 +74,11 @@ export class DeleteAccountDto {
   password: string;
 }
 
+const ROLES = [
+  ...Object.values(PlatformRole),
+  ...Object.values(MembershipRole),
+];
+
 export class ListUsersDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: UserStatus })
   @IsOptional()
@@ -86,12 +86,13 @@ export class ListUsersDto extends PaginationQueryDto {
   status?: UserStatus;
 
   @ApiPropertyOptional({
-    enum: PlatformRole,
-    description: 'Stage 4 adds the roles in an institution',
+    enum: ROLES,
+    description:
+      'ADMIN and USER are the platform role. The others, a current role in any institution',
   })
   @IsOptional()
-  @IsIn(Object.values(PlatformRole), { message: 'Rol no válido.' })
-  role?: PlatformRole;
+  @IsIn(ROLES, { message: 'Rol no válido.' })
+  role?: PlatformRole | MembershipRole;
 
   @ApiPropertyOptional({
     description: 'Part of the name, the email or the KIN- code',
@@ -108,18 +109,6 @@ const CHANGEABLE = [
   UserStatus.Suspended,
   UserStatus.Banned,
 ] as const;
-
-export class ReasonDto {
-  @ApiPropertyOptional({
-    maxLength: REASON_MAX,
-    description: 'Kept in the audit log',
-  })
-  @Trim()
-  @IsOptional()
-  @MaxLength(REASON_MAX, { message: M.maxLength(REASON_MAX) })
-  @IsString({ message: M.text })
-  reason?: string;
-}
 
 export class ChangeStatusDto extends ReasonDto {
   @ApiProperty({ enum: CHANGEABLE })

@@ -496,7 +496,7 @@ describe('profile, consents and accounts (e2e)', { timeout: 30_000 }, () => {
         'status',
         'userCode',
       ]);
-      for (const query of ['status=X', 'role=TEACHER', 'pageSize=101']) {
+      for (const query of ['status=X', 'role=OWNER', 'pageSize=101']) {
         const reply = await t.get(`/admin/users?${query}`, {
           bearer: admin.bearer,
         });

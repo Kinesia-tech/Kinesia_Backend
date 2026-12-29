@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EXAMPLE_ADMIN_PASSWORD,
   parseAdminSeedEnvironment,
+  PUBLISHED_ADMIN_PASSWORDS,
 } from './admin-seed-environment.js';
 import { NodeEnvironment } from './environment.js';
 
@@ -31,22 +32,27 @@ describe('parseAdminSeedEnvironment', () => {
     );
   });
 
-  it('rejects the example password only in production', () => {
-    const example = { ...valid, password: EXAMPLE_ADMIN_PASSWORD };
-    expect(() => parseAdminSeedEnvironment(example)).toThrow('example value');
-    expect(() =>
-      parseAdminSeedEnvironment({
-        ...example,
-        nodeEnv: NodeEnvironment.Development,
-      }),
-    ).not.toThrow();
-  });
+  it.each(PUBLISHED_ADMIN_PASSWORDS)(
+    'rejects the published password %s only in production',
+    (password) => {
+      const published = { ...valid, password };
+      expect(() => parseAdminSeedEnvironment(published)).toThrow(
+        'example value',
+      );
+      expect(() =>
+        parseAdminSeedEnvironment({
+          ...published,
+          nodeEnv: NodeEnvironment.Development,
+        }),
+      ).not.toThrow();
+    },
+  );
 
-  it('knows the password published in .env.example', () => {
-    const example = readFileSync(
-      new URL('../../.env.example', import.meta.url),
-      'utf8',
-    );
-    expect(example).toContain(`ADMIN_PASSWORD=${EXAMPLE_ADMIN_PASSWORD}`);
+  it.each([
+    ['../../.env.example', `ADMIN_PASSWORD=${EXAMPLE_ADMIN_PASSWORD}\n`],
+    ['../../README.md', `\`${EXAMPLE_ADMIN_PASSWORD}\``],
+  ])('knows the password published in %s', (file, text) => {
+    const content = readFileSync(new URL(file, import.meta.url), 'utf8');
+    expect(content.replaceAll('\r\n', '\n')).toContain(text);
   });
 });
