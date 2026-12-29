@@ -1,5 +1,9 @@
 import type { FileStorage } from '../../../shared/domain/file-storage.port.js';
 import { IMAGE_URL_TTL_SECONDS } from '../../../shared/domain/image.js';
+import type {
+  MembershipService,
+  MyMembership,
+} from '../../institutions/application/membership.service.js';
 import type { LegalConsentRepository } from '../../legal/domain/legal-consent.repository.js';
 import type { LegalDocumentRepository } from '../../legal/domain/legal-document.repository.js';
 import { LegalDocumentType } from '../../legal/domain/legal-document.js';
@@ -19,8 +23,8 @@ export interface MyProfile extends Pick<
 > {
   /** Signed, valid for 15 minutes. */
   avatarUrl: string | null;
-  /** Always empty until stage 4 adds institutions. */
-  memberships: never[];
+  /** Only the active ones, without deleted institutions. */
+  memberships: MyMembership[];
   cameraConsent: boolean;
 }
 
@@ -29,6 +33,7 @@ export class GetMyProfileUseCase {
     private readonly documents: LegalDocumentRepository,
     private readonly consents: LegalConsentRepository,
     private readonly storage: FileStorage,
+    private readonly memberships: MembershipService,
   ) {}
 
   /** Copies field by field, so nothing private (such as the password hash) can slip in. */
@@ -48,7 +53,7 @@ export class GetMyProfileUseCase {
           )
         : null,
       platformRole: user.platformRole,
-      memberships: [],
+      memberships: await this.memberships.listMine(user.id),
       cameraConsent: await this.hasCameraConsent(user.id),
     };
   }

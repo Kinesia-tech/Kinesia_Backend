@@ -5,6 +5,7 @@ import type { AuditService } from '../../audit/application/audit.service.js';
 import type { AuditAction } from '../../audit/domain/audit-entry.js';
 import type { PasswordTokenRepository } from '../../auth/domain/password-token.repository.js';
 import type { RefreshTokenRepository } from '../../auth/domain/refresh-token.repository.js';
+import type { MembershipService } from '../../institutions/application/membership.service.js';
 import {
   AccountDeletedError,
   AdministratorOnlyError,
@@ -40,6 +41,7 @@ export class AccountService {
     private readonly users: UserRepository,
     private readonly refreshTokens: RefreshTokenRepository,
     private readonly passwordTokens: PasswordTokenRepository,
+    private readonly memberships: MembershipService,
     private readonly audit: AuditService,
     private readonly passwordHasher: PasswordHasher,
     private readonly transactions: TransactionRunner,
@@ -103,6 +105,10 @@ export class AccountService {
   private async apply(user: User, change: StatusChange): Promise<User> {
     const now = this.clock.now();
     const deletedAt = change.status === UserStatus.Deleted ? now : null;
+    if (change.status === UserStatus.Deleted) {
+      // Rejects the change if an institution would be left without an administrator.
+      await this.memberships.endAllOfUser(change.actorId, user.id);
+    }
     await this.users.updateStatus(user.id, change.status, deletedAt);
     if (change.status !== UserStatus.Active) {
       await this.refreshTokens.revokeAllOfUser(user.id, now);

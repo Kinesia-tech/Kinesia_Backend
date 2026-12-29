@@ -15,7 +15,7 @@ const PATHS: Record<PasswordTokenPurpose, string> = {
   [PasswordTokenPurpose.Activation]: '/activate',
 };
 
-/** One-time links to set a password. Stage 4 uses `create` to activate institutions. */
+/** One-time links to set a password. `institutions` uses `create` to activate their accounts. */
 export class PasswordLinkService {
   constructor(
     private readonly passwordTokens: PasswordTokenRepository,

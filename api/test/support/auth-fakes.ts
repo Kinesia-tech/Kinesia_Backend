@@ -22,6 +22,11 @@ import type { RefreshTokenRepository } from '../../src/modules/auth/domain/refre
 import type { RefreshToken } from '../../src/modules/auth/domain/refresh-token.js';
 import { CameraConsentUseCase } from '../../src/modules/legal/application/camera-consent.use-case.js';
 import { ConsentService } from '../../src/modules/legal/application/consent.service.js';
+import { InstitutionAccessService } from '../../src/modules/institutions/application/institution-access.service.js';
+import { InstitutionAdministrationService } from '../../src/modules/institutions/application/institution-administration.service.js';
+import { InstitutionProfileService } from '../../src/modules/institutions/application/institution-profile.service.js';
+import { MembershipService } from '../../src/modules/institutions/application/membership.service.js';
+import { TeacherService } from '../../src/modules/institutions/application/teacher.service.js';
 import type { LegalConsent } from '../../src/modules/legal/domain/legal-consent.js';
 import {
   type LegalDocument,
@@ -42,12 +47,13 @@ import {
 import { ImageUploadService } from '../../src/shared/application/image-upload.service.js';
 import type { FileStorage } from '../../src/shared/domain/file-storage.port.js';
 import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
+import { createInstitutionFakes } from './institution-fakes.js';
 
 const find = <T>(rows: T[], test: (row: T) => boolean) =>
   Promise.resolve(rows.find(test) ?? null);
 const base = () => ({ id: randomUUID(), createdAt: new Date() });
 
-/** Every auth use case over in-memory ports. Real concurrency is tested against PostgreSQL. */
+/** Every use case over in-memory ports. Real concurrency is tested against PostgreSQL. */
 export function createAuthFakes() {
   const clock = {
     time: new Date('2026-12-23T15:00:00Z'),
@@ -94,6 +100,7 @@ export function createAuthFakes() {
       );
       return user && { ...user };
     },
+    findByCode: (code) => find(db.users, (user) => user.userCode === code),
     // A copy, like a row read from the database.
     lockById: async (id) => {
       const user = await find(db.users, (row) => row.id === id);
@@ -258,7 +265,21 @@ export function createAuthFakes() {
     },
   });
   const terms = new ConsentService(documents, consents, audit, clock);
-  const profiles = new GetMyProfileUseCase(documents, consents, storage);
+  const schools = createInstitutionFakes();
+  const membershipService = new MembershipService(
+    schools.institutions,
+    schools.memberships,
+    users,
+    storage,
+    audit,
+    clock,
+  );
+  const profiles = new GetMyProfileUseCase(
+    documents,
+    consents,
+    storage,
+    membershipService,
+  );
   const sessions = new SessionService(
     refreshTokens,
     accessTokens,
@@ -327,10 +348,42 @@ export function createAuthFakes() {
       users,
       refreshTokens,
       passwordTokens,
+      membershipService,
       audit,
       hasher,
       transactions,
       clock,
+    ),
+    schools: schools.db,
+    access: new InstitutionAccessService(
+      schools.institutions,
+      schools.memberships,
+    ),
+    institutions: new InstitutionAdministrationService(
+      schools.institutions,
+      schools.memberships,
+      membershipService,
+      users,
+      links,
+      audit,
+      emailSender,
+      transactions,
+    ),
+    teachers: new TeacherService(
+      schools.institutions,
+      schools.memberships,
+      membershipService,
+      users,
+      emailSender,
+      transactions,
+    ),
+    institutionProfile: new InstitutionProfileService(
+      schools.institutions,
+      schools.memberships,
+      images,
+      storage,
+      audit,
+      transactions,
     ),
     listUsers: new ListUsersUseCase(users),
     profile: new UpdateProfileUseCase(

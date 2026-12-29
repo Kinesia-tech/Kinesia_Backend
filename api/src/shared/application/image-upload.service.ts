@@ -10,7 +10,7 @@ import {
 
 /** The folder and the owner give the key its prefix: `avatars/<user id>/<random>.jpg`. */
 export interface ImageOwner {
-  folder: 'avatars';
+  folder: 'avatars' | 'logos';
   ownerId: string;
 }
 

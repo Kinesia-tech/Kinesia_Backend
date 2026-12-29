@@ -24,16 +24,17 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../../shared/presentation/access.decorators.js';
+import { MembershipRole } from '../../../shared/domain/membership-role.js';
 import { ErrorResponseDto } from '../../../shared/presentation/error-response.dto.js';
+import { ReasonDto } from '../../../shared/presentation/reason.dto.js';
 import { AccountService } from '../application/account.service.js';
 import { ListUsersUseCase } from '../application/list-users.use-case.js';
-import { type User, UserStatus } from '../domain/user.js';
+import { PlatformRole, type User, UserStatus } from '../domain/user.js';
 import {
   AdminUserDto,
   AdminUserPageDto,
   ChangeStatusDto,
   ListUsersDto,
-  ReasonDto,
 } from './users.dto.js';
 
 const errorBody = { type: ErrorResponseDto };
@@ -55,7 +56,12 @@ export class AdminUsersController {
     const page = await this.listUsers.execute(
       {
         status: query.status,
-        platformRole: query.role,
+        platformRole: Object.values(PlatformRole).find(
+          (role) => role === query.role,
+        ),
+        membershipRole: Object.values(MembershipRole).find(
+          (role) => role === query.role,
+        ),
         search: query.search || undefined,
       },
       { page: query.page, pageSize: query.pageSize },
@@ -91,7 +97,10 @@ export class AdminUsersController {
   @ApiOperation({ summary: 'Delete an account. It can be reactivated' })
   @ApiNoContentResponse()
   @ApiNotFoundResponse(errorBody)
-  @ApiConflictResponse({ ...errorBody, description: 'OWN_ACCOUNT' })
+  @ApiConflictResponse({
+    ...errorBody,
+    description: 'OWN_ACCOUNT or LAST_INSTITUTION_ADMIN',
+  })
   async remove(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

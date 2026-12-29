@@ -1,6 +1,7 @@
 import type { Repository } from 'typeorm';
 import { PublicCodeTakenError } from '../../../shared/domain/public-code.js';
 import { isUniqueViolation } from '../../../shared/infrastructure/postgres-errors.js';
+import { toLikeTerm } from '../../../shared/infrastructure/like-term.js';
 import { insertRow } from '../../../shared/infrastructure/insert-row.js';
 import type { TypeormUnitOfWork } from '../../../shared/infrastructure/typeorm-unit-of-work.js';
 import { type PageRequest, toOffset } from '../../../shared/domain/page.js';
@@ -60,6 +61,11 @@ export class TypeormUserRepository implements UserRepository {
     return row && toUser(row);
   }
 
+  async findByCode(userCode: string): Promise<User | null> {
+    const row = await this.rows.findOneBy({ userCode });
+    return row && toUser(row);
+  }
+
   async lockById(id: string): Promise<User | null> {
     const row = await this.rows.findOne({
       where: { id },
@@ -114,12 +120,22 @@ export class TypeormUserRepository implements UserRepository {
     if (filters.platformRole) {
       query.andWhere('u.platformRole = :role', { role: filters.platformRole });
     }
+    if (filters.membershipRole) {
+      // By table name: the entities belong to another module (DEC-48).
+      query.andWhere(
+        `EXISTS (
+          SELECT 1 FROM institution_memberships m
+          JOIN institutions i ON i.id = m.institution_id
+          WHERE m.user_id = u.id AND m.status = 'ACTIVE'
+            AND m.role = :membershipRole AND i.status <> 'DELETED')`,
+        { membershipRole: filters.membershipRole },
+      );
+    }
     if (filters.search) {
       query.andWhere(
         `(concat_ws(' ', u.firstName, u.lastName) ILIKE :term
           OR u.email ILIKE :term OR u.userCode ILIKE :term)`,
-        // % and _ are searched as written.
-        { term: `%${filters.search.replace(/[\\%_]/g, '\\$&')}%` },
+        { term: toLikeTerm(filters.search) },
       );
     }
     const [rows, total] = await query.getManyAndCount();

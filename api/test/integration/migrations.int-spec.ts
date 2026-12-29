@@ -4,6 +4,8 @@ import { connectToEmptyDatabase, disconnect } from './test-database.js';
 
 const TABLES = [
   'audit_logs',
+  'institution_memberships',
+  'institutions',
   'legal_consents',
   'legal_documents',
   'password_tokens',

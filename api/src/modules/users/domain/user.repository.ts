@@ -1,3 +1,4 @@
+import type { MembershipRole } from '../../../shared/domain/membership-role.js';
 import type { PageRequest } from '../../../shared/domain/page.js';
 import type {
   NewUser,
@@ -12,6 +13,8 @@ export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 export interface UserFilters {
   status?: UserStatus | undefined;
   platformRole?: PlatformRole | undefined;
+  /** Has this role now in at least one institution that is not deleted. */
+  membershipRole?: MembershipRole | undefined;
   /** Part of the full name, the email or the code. */
   search?: string | undefined;
 }
@@ -22,6 +25,8 @@ export interface UserRepository {
   findById(id: string): Promise<User | null>;
   /** Ignores case. */
   findByEmail(email: string): Promise<User | null>;
+  /** Exactly as stored: KIN- and capital letters. */
+  findByCode(userCode: string): Promise<User | null>;
   /** Reads the user and makes other lockers wait until the transaction ends. */
   lockById(id: string): Promise<User | null>;
   /** Locks them always in the same order, so two operations cannot block each other. */
