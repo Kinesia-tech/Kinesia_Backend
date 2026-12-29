@@ -28,7 +28,7 @@ Estados: pendiente, en curso, en revisión, fusionada. Cada etapa actualiza su f
 | 1 | Fusionada | #3 | 2026-12-23 |
 | 2 | Fusionada | #4 | 2026-12-23 |
 | 3 | Fusionada | #5 | 2026-12-23 |
-| 4 | En curso | – | 2026-12-29 |
+| 4 | En revisión | #7 | 2026-12-29 |
 | 5 a 12 | Pendiente | – | – |
 
 Los sprints son una referencia para Jira: lo que manda es completar cada etapa con calidad.
