@@ -48,11 +48,13 @@ describe('parseAdminSeedEnvironment', () => {
     },
   );
 
-  it.each([
-    ['../../.env.example', `ADMIN_PASSWORD=${EXAMPLE_ADMIN_PASSWORD}\n`],
-    ['../../README.md', `\`${EXAMPLE_ADMIN_PASSWORD}\``],
-  ])('knows the password published in %s', (file, text) => {
-    const content = readFileSync(new URL(file, import.meta.url), 'utf8');
-    expect(content.replaceAll('\r\n', '\n')).toContain(text);
+  it('knows the placeholder password in .env.example', () => {
+    const content = readFileSync(
+      new URL('../../.env.example', import.meta.url),
+      'utf8',
+    );
+    expect(content.replaceAll('\r\n', '\n')).toContain(
+      `ADMIN_PASSWORD=${EXAMPLE_ADMIN_PASSWORD}\n`,
+    );
   });
 });

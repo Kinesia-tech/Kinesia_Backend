@@ -12,6 +12,10 @@ DEV_INTERNAL_API_KEY = "dev-internal-key-change-me"
 CORS_ALLOWED_METHODS = ["GET", "POST"]
 CORS_ALLOWED_HEADERS = ["Content-Type", "X-Internal-API-Key"]
 
+# Rutas por defecto del modelo de reconocimiento (nivel básico).
+DEFAULT_MODEL_PATH = "models/sign_model.onnx"
+DEFAULT_LABELS_PATH = "models/labels.json"
+
 
 class Settings(BaseSettings):
     """Ajustes de la aplicación cargados desde el entorno y desde el archivo `.env`."""
@@ -26,7 +30,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     cors_origins: str = "http://localhost:5173"
     internal_api_key: str = DEV_INTERNAL_API_KEY
-    predictor: str = "stub"  # "stub" (placeholder determinista) | "model" (modelo real, pendiente)
+    predictor: str = "stub"  # "stub" (placeholder determinista) | "model" (modelo real ONNX)
+    model_path: str = DEFAULT_MODEL_PATH  # MODEL_PATH
+    labels_path: str = DEFAULT_LABELS_PATH  # LABELS_PATH
 
     @field_validator("cors_origins")
     @classmethod

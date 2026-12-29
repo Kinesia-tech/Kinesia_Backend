@@ -1,4 +1,22 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
+
+function resolveTestDatabaseUrl(): string {
+  if (process.env.TEST_DATABASE_URL) {
+    return process.env.TEST_DATABASE_URL;
+  }
+  const user = process.env.POSTGRES_USER;
+  const password = process.env.POSTGRES_PASSWORD;
+  const port = process.env.POSTGRES_PORT ?? '5433';
+  if (user && password) {
+    return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@localhost:${port}/kinesia_test`;
+  }
+  return '';
+}
 
 // Integration and e2e tests need PostgreSQL: `docker compose up -d` locally, a service container in CI.
 export default defineConfig({
@@ -12,9 +30,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       PORT: '3000',
-      DATABASE_URL:
-        process.env.TEST_DATABASE_URL ??
-        'postgresql://kinesia:kinesia@localhost:5433/kinesia_test',
+      DATABASE_URL: resolveTestDatabaseUrl(),
       DATABASE_SSL: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       SWAGGER_ENABLED: 'true',

@@ -1,0 +1,815 @@
+{
+  "info": {
+    "_postman_id": "a7b8c9d0-1234-4e56-8f90-kinesia00001",
+    "name": "Kinesia — Sprint 1 QA (Auth + Recognize)",
+    "description": "Colección de pruebas QA de Sprint 1 para Kinesia.\n\nCompatible con Postman (v2.1) y Thunder Client (Import -> Postman).\n\nCubre:\n1. Salud y Documentos Legales (NestJS :3000)\n2. Registro de Estudiantes — casos válidos, menores de edad, límites y ataques de inyección de rol\n3. Login y Sesión — credenciales válidas/inválidas, case-insensitive, refresh con Origin, logout y rate limit\n4. FastAPI /v1/recognize (:8000) — casos buenos, invarianza y casos malos (401/422/edge cases)\n\nPrerrequisito para NestJS (:3000): levantar PostgreSQL (`docker compose up -d`), correr migraciones (`npm run migration:run`), seeds (`npm run seed`) y `npm run start:dev` en `Kinesia_Backend/api`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "mlBaseUrl",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "origin",
+      "value": "http://localhost:5173",
+      "type": "string"
+    },
+    {
+      "key": "internalApiKey",
+      "value": "cambia-esta-clave-por-una-secreta",
+      "type": "string"
+    },
+    {
+      "key": "testEmail",
+      "value": "qa.estudiante.sprint1@example.com",
+      "type": "string"
+    },
+    {
+      "key": "testMinorEmail",
+      "value": "qa.menor.sprint1@example.com",
+      "type": "string"
+    },
+    {
+      "key": "testPassword",
+      "value": "KinesiaQA2026!",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Precondiciones (Health y Legal)",
+      "item": [
+        {
+          "name": "GET /health — API y PostgreSQL activos (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('API y base de datos arriba', () => {",
+                  "  pm.expect(body.status).to.eql('ok');",
+                  "  pm.expect(body.database).to.eql('up');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            }
+          }
+        },
+        {
+          "name": "GET /legal/documents/current — Términos vigentes publicados (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK', () => pm.response.to.have.status(200));",
+                  "const docs = pm.response.json();",
+                  "pm.test('Incluye TERMS_AND_PRIVACY y CAMERA', () => {",
+                  "  const types = docs.map(d => d.type);",
+                  "  pm.expect(types).to.include('TERMS_AND_PRIVACY');",
+                  "  pm.expect(types).to.include('CAMERA');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal/documents/current",
+              "host": ["{{baseUrl}}"],
+              "path": ["legal", "documents", "current"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Registro (POST /auth/register)",
+      "item": [
+        {
+          "name": "REG-01 Registro adulto válido (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Cache-Control es no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Retorna accessToken y user con código KIN- y rol USER', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.user.userCode).to.match(/^KIN-[2-9A-HJ-NP-Z]{6}$/);",
+                  "  pm.expect(body.user.platformRole).to.eql('USER');",
+                  "  pm.expect(body.user.cameraConsent).to.eql(false);",
+                  "});",
+                  "if (body.accessToken) { pm.collectionVariables.set('accessToken', body.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Pérez\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"1998-05-20\",\n  \"acceptTerms\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-02 Registro menor CON declaración de acudiente (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Usuario creado con rol USER', () => pm.expect(body.user.platformRole).to.eql('USER'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Mateo\",\n  \"lastName\": \"Gómez\",\n  \"email\": \"{{testMinorEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"2014-03-15\",\n  \"acceptTerms\": true,\n  \"guardianDeclaration\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-03 Error: Menor SIN declaración de acudiente (400 GUARDIAN_DECLARATION_REQUIRED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Código es GUARDIAN_DECLARATION_REQUIRED', () => pm.expect(pm.response.json().code).to.eql('GUARDIAN_DECLARATION_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Sofía\",\n  \"lastName\": \"Ruiz\",\n  \"email\": \"sofia.menor.sin.acudiente@example.com\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"2015-08-10\",\n  \"acceptTerms\": true,\n  \"guardianDeclaration\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-04 Error: Correo duplicado con distinta mayúscula (409 EMAIL_TAKEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Código es EMAIL_TAKEN', () => pm.expect(pm.response.json().code).to.eql('EMAIL_TAKEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Duplicada\",\n  \"email\": \"QA.ESTUDIANTE.SPRINT1@EXAMPLE.COM\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"1998-05-20\",\n  \"acceptTerms\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-05 Error: Intento de escalar privilegios enviando platformRole=ADMIN (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Rechaza campo no permitido platformRole', () => {",
+                  "  pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(body.details.some(d => d.field === 'platformRole')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Hacker\",\n  \"lastName\": \"Test\",\n  \"email\": \"escalacion.rol@example.com\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"1995-01-01\",\n  \"acceptTerms\": true,\n  \"platformRole\": \"ADMIN\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-06 Error: Términos no aceptados acceptTerms=false (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error en campo acceptTerms', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "  pm.expect(body.details.some(d => d.field === 'acceptTerms')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Luis\",\n  \"lastName\": \"SinTerminos\",\n  \"email\": \"sinterminos@example.com\",\n  \"password\": \"{{testPassword}}\",\n  \"birthDate\": \"1998-05-20\",\n  \"acceptTerms\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "REG-07 Error: Contraseña corta (< 8 chars) y fecha inexistente (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Código es VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Inválido\",\n  \"email\": \"invalido@example.com\",\n  \"password\": \"1234567\",\n  \"birthDate\": \"2001-02-29\",\n  \"acceptTerms\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Login y Sesión (POST /auth/login, /me, /refresh, /logout)",
+      "item": [
+        {
+          "name": "LOG-01 Login válido (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Retorna accessToken y datos del usuario', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.user.email).to.eql(pm.collectionVariables.get('testEmail').toLowerCase());",
+                  "});",
+                  "if (body.accessToken) { pm.collectionVariables.set('accessToken', body.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "LOG-02 Login válido con mayúsculas y espacios en email (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK (normalización de correo)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"  QA.ESTUDIANTE.SPRINT1@EXAMPLE.COM  \",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "LOG-03 Error: Contraseña incorrecta (401 INVALID_CREDENTIALS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Código es INVALID_CREDENTIALS', () => pm.expect(pm.response.json().code).to.eql('INVALID_CREDENTIALS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"ClaveIncorrecta999!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "LOG-04 Error: Correo inexistente (401 INVALID_CREDENTIALS — mismo error)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('No revela si el correo existe', () => pm.expect(pm.response.json().code).to.eql('INVALID_CREDENTIALS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"no.existe.usuario@example.com\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "LOG-05 Error: Formato de email inválido o campo faltante (400 VALIDATION_ERROR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Código es VALIDATION_ERROR', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"correo-sin-arroba\",\n  \"password\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "SES-01 GET /auth/me con Bearer válido (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Retorna perfil autenticado', () => pm.expect(pm.response.json().userCode).to.match(/^KIN-/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "SES-02 GET /auth/me SIN token (401 UNAUTHORIZED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "SES-03 GET /admin/users como USER normal (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 403 Forbidden para usuario no-ADMIN', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "SES-04 POST /auth/refresh con Origin permitido y cookie (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK (rotación de refresh token)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.accessToken) { pm.collectionVariables.set('accessToken', body.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "refresh"]
+            }
+          }
+        },
+        {
+          "name": "SES-05 Error: POST /auth/refresh con Origin NO permitido (403 ORIGIN_NOT_ALLOWED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Código es ORIGIN_NOT_ALLOWED', () => pm.expect(pm.response.json().code).to.eql('ORIGIN_NOT_ALLOWED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "https://sitio-malicioso.example.com" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "refresh"]
+            }
+          }
+        },
+        {
+          "name": "SES-06 POST /auth/forgot-password — Siempre 202 en ~2s",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 202 Accepted', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"cualquier.correo@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "forgot-password"]
+            }
+          }
+        },
+        {
+          "name": "SES-07 POST /auth/logout — Cierra sesión actual (204 No Content)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. FastAPI Reconocimiento (POST /v1/recognize)",
+      "item": [
+        {
+          "name": "REC-01 Válido: 1 mano, 21 puntos, clave correcta (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Contiene los 5 campos documentados', () => {",
+                  "  pm.expect(body).to.have.all.keys('predicted_slug', 'confidence', 'is_match', 'feedback_code', 'latency_ms');",
+                  "  pm.expect(body.confidence).to.be.within(0, 1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Internal-API-Key", "value": "{{internalApiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_sign\": \"por-favor\",\n  \"input_type\": \"photo\",\n  \"hands\": [\n    [\n      { \"x\": 0.50, \"y\": 0.80, \"z\": 0.00 },\n      { \"x\": 0.45, \"y\": 0.75, \"z\": -0.02 },\n      { \"x\": 0.40, \"y\": 0.68, \"z\": -0.03 },\n      { \"x\": 0.36, \"y\": 0.62, \"z\": -0.04 },\n      { \"x\": 0.33, \"y\": 0.56, \"z\": -0.05 },\n      { \"x\": 0.44, \"y\": 0.58, \"z\": -0.02 },\n      { \"x\": 0.43, \"y\": 0.48, \"z\": -0.03 },\n      { \"x\": 0.42, \"y\": 0.40, \"z\": -0.04 },\n      { \"x\": 0.41, \"y\": 0.34, \"z\": -0.05 },\n      { \"x\": 0.50, \"y\": 0.56, \"z\": -0.02 },\n      { \"x\": 0.50, \"y\": 0.45, \"z\": -0.03 },\n      { \"x\": 0.50, \"y\": 0.36, \"z\": -0.04 },\n      { \"x\": 0.50, \"y\": 0.29, \"z\": -0.05 },\n      { \"x\": 0.56, \"y\": 0.58, \"z\": -0.02 },\n      { \"x\": 0.57, \"y\": 0.48, \"z\": -0.03 },\n      { \"x\": 0.58, \"y\": 0.40, \"z\": -0.04 },\n      { \"x\": 0.59, \"y\": 0.34, \"z\": -0.05 },\n      { \"x\": 0.61, \"y\": 0.62, \"z\": -0.02 },\n      { \"x\": 0.63, \"y\": 0.54, \"z\": -0.03 },\n      { \"x\": 0.65, \"y\": 0.48, \"z\": -0.04 },\n      { \"x\": 0.67, \"y\": 0.42, \"z\": -0.05 }\n    ]\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{mlBaseUrl}}/v1/recognize",
+              "host": ["{{mlBaseUrl}}"],
+              "path": ["v1", "recognize"]
+            }
+          }
+        },
+        {
+          "name": "REC-02 Error: Sin header X-Internal-API-Key (401 Unauthorized)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_sign\": \"hola\",\n  \"hands\": [[]]\n}"
+            },
+            "url": {
+              "raw": "{{mlBaseUrl}}/v1/recognize",
+              "host": ["{{mlBaseUrl}}"],
+              "path": ["v1", "recognize"]
+            }
+          }
+        },
+        {
+          "name": "REC-03 Error: Mano con menos de 21 puntos (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 422 Unprocessable Entity', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Internal-API-Key", "value": "{{internalApiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_sign\": \"hola\",\n  \"hands\": [\n    [\n      { \"x\": 0.5, \"y\": 0.8, \"z\": 0.0 },\n      { \"x\": 0.4, \"y\": 0.7, \"z\": 0.0 }\n    ]\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{mlBaseUrl}}/v1/recognize",
+              "host": ["{{mlBaseUrl}}"],
+              "path": ["v1", "recognize"]
+            }
+          }
+        },
+        {
+          "name": "REC-04 Error: Mano degenerada — 21 puntos en (0,0,0) (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status es 422 (nunca 500)', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Internal-API-Key", "value": "{{internalApiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_sign\": \"hola\",\n  \"hands\": [\n    [\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 },\n      { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }, { \"x\": 0, \"y\": 0, \"z\": 0 }\n    ]\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{mlBaseUrl}}/v1/recognize",
+              "host": ["{{mlBaseUrl}}"],
+              "path": ["v1", "recognize"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

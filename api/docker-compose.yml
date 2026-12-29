@@ -4,9 +4,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: kinesia
-      POSTGRES_PASSWORD: kinesia
-      POSTGRES_DB: kinesia
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in api/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in api/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in api/.env}
     ports:
       # 5433 avoids clashing with a PostgreSQL installed on the host.
       - '${POSTGRES_PORT:-5433}:5432'
@@ -14,7 +14,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U kinesia -d kinesia']
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
