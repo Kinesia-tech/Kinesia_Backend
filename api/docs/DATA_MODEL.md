@@ -155,7 +155,7 @@ Convenciones: todas tienen `id uuid PK` salvo que se indique otra clave, y `crea
 |---|---|---|
 | `code` | varchar(10) UK | `INS-XXXXXX` |
 | `name` | varchar(150) | |
-| `contact_email` | varchar(254) | |
+| `contact_email` | varchar(254) | CHECK: en minúsculas |
 | `logo_key` | varchar, nulo | |
 | `status` | enum | `ACTIVE`, `SUSPENDED`, `DELETED` |
 
@@ -165,16 +165,18 @@ Se quitó `admin_user_id`: el administrador es una membresía, y puede haber má
 
 | Columna | Tipo | Notas |
 |---|---|---|
-| `institution_id`, `user_id` | FK | UK juntos |
+| `institution_id`, `user_id` | FK | UK juntos. Al volver se reactiva la misma fila (DEC-61) |
 | `role` | enum | `INSTITUTION_ADMIN`, `TEACHER`, `STUDENT` |
 | `status` | enum | `ACTIVE`, `REMOVED` |
-| `joined_at`, `ended_at` | | |
+| `joined_at`, `ended_at` | | Del periodo actual; los anteriores quedan en auditoría. CHECK: `ended_at >= joined_at` |
+
+CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés. UK `(id, institution_id)`: es el destino de las llaves compuestas de las clases.
 
 **`classrooms`** 🔁
 
 | Columna | Tipo | Notas |
 |---|---|---|
-| `institution_id` | FK | |
+| `institution_id` | FK | UK `(id, institution_id)` |
 | `code` | varchar(10) UK | `CLS-XXXXXX` |
 | `name`, `description` | varchar(120), text | |
 | `status` | enum | `ACTIVE`, `ARCHIVED` |
@@ -185,6 +187,7 @@ Se quitó `admin_user_id`: el administrador es una membresía, y puede haber má
 | Columna | Tipo | Notas |
 |---|---|---|
 | `classroom_id`, `membership_id` | FK | UK parcial con `removed_at IS NULL` |
+| `institution_id` | uuid | Parte de ambas llaves foráneas |
 | `assigned_at`, `removed_at` | | |
 
 **`classroom_enrollments`** 🔁
@@ -192,6 +195,7 @@ Se quitó `admin_user_id`: el administrador es una membresía, y puede haber má
 | Columna | Tipo | Notas |
 |---|---|---|
 | `classroom_id`, `membership_id` | FK | UK juntos; al volver se reactiva la misma fila |
+| `institution_id` | uuid | Parte de ambas llaves foráneas |
 | `status` | enum | `ACTIVE`, `REMOVED` |
 | `enrolled_at`, `ended_at` | | |
 
@@ -207,7 +211,7 @@ Se quitó `admin_user_id`: el administrador es una membresía, y puede haber má
 
 UK parcial `(classroom_id, user_id, type)` con `status = 'PENDING'`.
 
-La base no puede comprobar por sí sola que la clase y la membresía sean del mismo colegio: lo valida el caso de uso y tiene prueba propia.
+**La base impide unir una clase y una membresía de colegios distintos** (DEC-61). `classroom_teachers` y `classroom_enrollments` guardan `institution_id`, con dos llaves foráneas compuestas: `(classroom_id, institution_id)` hacia `classrooms` y `(membership_id, institution_id)` hacia `institution_memberships`. El caso de uso también lo valida, para responder con un error claro, y ambas cosas tienen prueba propia.
 
 ### Contenido
 

@@ -86,6 +86,8 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | DEC-57 | El script de CORS usa una llave temporal para todos los buckets, `STORAGE_CORS_*`, que se escribe solo en la terminal y se borra al terminar | Backblaze no permite que una llave limitada a un bucket cambie su configuración. La llave de la API sigue siendo la mínima | 🔧 |
 | DEC-58 | Los cambios de estado hechos por administradores se procesan de a uno. Nadie cambia su propia cuenta desde `/admin`. Una cuenta `DELETED` solo se puede reactivar. El listado no muestra teléfono ni fecha de nacimiento | Dos administradores simultáneos no pueden dejar la plataforma sin ninguno. Son datos que no hacen falta para administrar | 🔧 |
 | DEC-59 | `GET /legal/consents` devuelve el historial propio de consentimientos | La etapa 3 pide consultarlos y la ley permite pedir prueba de la autorización | 🔧 |
+| DEC-60 | Cada etapa crea sus propias tablas. La rama `feat/full-db-schema`, que las crea todas en una migración, **no se fusiona**: queda solo como referencia. Sus restricciones e índices útiles están en cada etapa de `STAGES.md` | Fusionarla chocaría con la migración de cada etapa y dejaría tablas sin código ni pruebas. Una migración fusionada no se edita, así que cada ajuste posterior exigiría otra | 👤 |
+| DEC-61 | Una sola membresía por persona y colegio: al volver se reactiva la misma fila, y las entradas y salidas quedan en auditoría. Clases y membresías se unen con llaves foráneas compuestas que incluyen `institution_id` | La base impide mezclar colegios aunque falle el código. Corrige `DATA_MODEL.md`, que decía que no era posible | 👤 |
 
 ---
 
@@ -104,8 +106,8 @@ Registro común del equipo. **Antes de cambiar algo de esta lista, habla con el 
 | PEN-09 | Revisar los textos legales y completar los datos del responsable | Yaila y docente | Antes de publicar | Borrador v1.0 |
 | PEN-10 | Regla de Amplify que redirige `/api` al backend, y prueba de sesión en Safari | Luis y Andrés | Etapa 12 | En local no hace falta |
 | PEN-11 | El PR #1 dice incluir la base de datos, pero solo trae Python. Preguntar si ese código existe | Andrés | **Resuelto** (2026-12-23) | No existe en ninguna rama; se construye desde cero |
-| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están |
-| PEN-13 | Crear en Backblaze el bucket privado y su llave, completar `STORAGE_*` y ejecutar los scripts de CORS y comprobación | Andrés | **Antes de empezar la etapa 4** (bloquea) | La etapa 3 se probó contra un servidor simulado |
+| PEN-12 | Confirmar las decisiones marcadas 🔧 | Andrés y equipo | Antes de la etapa que las usa | Se aplican como están. Confirmadas por Andrés: DEC-24, DEC-28 y DEC-36 (2026-12-29) |
+| PEN-13 | Crear en Backblaze el bucket privado y su llave, completar `STORAGE_*` y ejecutar los scripts de CORS y comprobación | Andrés | **Resuelto** (2026-12-29) | `storage:cors` y `storage:check` terminaron bien, con las 9 comprobaciones en OK. El CORS se repite en la etapa 12 con la dirección pública |
 
 ---
 

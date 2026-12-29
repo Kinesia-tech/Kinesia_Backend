@@ -18,6 +18,19 @@ Construye en este orden. Cada etapa es una rama y un PR. Las reglas están en `I
 | 11 | Endurecimiento, auditoría e integración | HU-31, HU-32 | 4 | Opus |
 | 12 | Publicación | HU-23 | 4 | Opus |
 
+### Estado de las etapas
+
+Estados: pendiente, en curso, en revisión, fusionada. Cada etapa actualiza su fila al empezar y al abrir el PR; la etapa siguiente marca la anterior como fusionada. La fecha es la del último cambio de estado, en hora de Colombia.
+
+| Etapa | Estado | PR | Fecha |
+|---|---|---|---|
+| 0 | Fusionada | #2 | 2026-12-23 |
+| 1 | Fusionada | #3 | 2026-12-23 |
+| 2 | Fusionada | #4 | 2026-12-23 |
+| 3 | Fusionada | #5 | 2026-12-23 |
+| 4 | En curso | – | 2026-12-29 |
+| 5 a 12 | Pendiente | – | – |
+
 Los sprints son una referencia para Jira: lo que manda es completar cada etapa con calidad.
 
 **Al cerrar cada etapa** se cumple la definición de terminado y se entrega el reporte (I§14). Las listas "Pruebas clave" son el mínimo, no el total.
@@ -92,6 +105,8 @@ Rama: `feature/stage-03-profiles-and-accounts`
 
 Rama: `feature/stage-04-institutions`
 
+> **Cumplido el 2026-12-29** (PEN-13): `storage:cors` y `storage:check` terminaron bien en el bucket real.
+>
 > **ANTES DE EMPEZAR LA ETAPA 4:** pedir al encargado que confirme que creó el bucket privado, la llave limitada a ese bucket y completó `STORAGE_*` en `api/.env`. No escribir código de la etapa 4 hasta ejecutar, con su permiso, los scripts de CORS y de comprobación del bucket, y verificar que subir, leer y borrar funciona de verdad. Si algo falla, se corrige en la rama de la etapa 3 y luego se crea la rama de la etapa 4.
 >
 > Los scripts son `npm run storage:cors` y `npm run storage:check`. El de CORS necesita además una llave temporal para todos los buckets (DEC-57, PEN-13).
@@ -105,6 +120,11 @@ Rama: `feature/stage-04-institutions`
 6. Completar lo que la etapa 3 dejó pendiente porque no había membresías: `memberships` en `Me`, el filtro `role` de `GET /admin/users` por rol de colegio, terminar las membresías al eliminar una cuenta y rechazar con `409` que se elimine el último administrador de un colegio (I§6).
 
 Si el correo del colegio ya tiene cuenta, se le agrega la membresía y no se crea otra persona ni un enlace.
+
+**Restricciones e índices** (DEC-60)
+- `contact_email` en minúsculas; `ended_at >= joined_at`; índice `(user_id, status)`.
+- `updated_at` en las membresías; CHECK que hace coincidir `status` y `ended_at`.
+- Único `(id, institution_id)` en las membresías, para las llaves compuestas de la etapa 5 (DEC-61).
 
 **Pruebas clave:** persona con roles distintos en dos colegios; suspender el colegio A no afecta el B ni el espacio personal; el colegio A no ve al B; nombrar profesor a un estudiante activo da 409.
 
@@ -123,6 +143,11 @@ Rama: `feature/stage-05-classrooms`
 6. Al retirar a un profesor del colegio, quitarlo de sus clases.
 7. Completar los efectos de eliminar una cuenta: membresías, clases y solicitudes.
 
+**Restricciones e índices** (DEC-60)
+- **Llaves foráneas compuestas (DEC-61):** `classrooms` lleva un único `(id, institution_id)`. `classroom_teachers` y `classroom_enrollments` llevan `institution_id`, con llaves `(classroom_id, institution_id)` hacia `classrooms` y `(membership_id, institution_id)` hacia `institution_memberships`. Así la base impide unir una clase de un colegio con una membresía de otro. Requiere prueba propia.
+- Únicos parciales de profesor activo y de solicitud pendiente; `ended_at >= enrolled_at`; índices por `membership_id` y `classroom_requests (classroom_id, status)`.
+- Además: índices en `classrooms.institution_id` y `classroom_requests.user_id`; CHECK que hace coincidir `status` y `ended_at` en las inscripciones; CHECK: una solicitud pendiente no tiene `resolved_at`, y una resuelta sí.
+
 **Pruebas clave:** aprobar dos veces a la vez crea una sola inscripción; un profesor no aprueba en clases ajenas; un profesor no puede cambiar profesores; salir de una de dos clases conserva la membresía; volver a una clase reactiva la misma inscripción; código de clase archivada o de colegio suspendido se rechaza.
 
 ---
@@ -139,6 +164,10 @@ Rama: `feature/stage-06-content`
 5. Marcar un contenido como practicado (`last_practiced_at`), con la tabla `user_content_progress`.
 6. Script que revisa que cada video publicado existe en el bucket.
 
+**Restricciones e índices** (DEC-60)
+- Formato de slug en categorías y contenidos; `position > 0`; `unlock_threshold` de 0 a 100; video obligatorio al publicar; una frase no se contiene a sí misma; aciertos entre 0 y el total de intentos.
+- Índices `categories (level_id, position)`, `contents (category_id, status)`, `content_components (component_id)` y `user_content_progress (content_id)`.
+
 **Pruebas clave:** solo el administrador escribe; `N` y `Ñ` tienen slugs distintos; un borrador no aparece; publicar sin video da 409; una frase con componentes sin publicar no se publica; los totales cambian al publicar.
 
 ---
@@ -153,6 +182,11 @@ Rama: `feature/stage-07-games`
 3. Generadores de los 4 juegos y disponibilidad por nivel.
 4. Crear ronda, responder, segunda oportunidad y cierre en una transacción.
 5. Progreso personal por nivel e historial de rondas completadas.
+
+**Restricciones e índices** (DEC-60)
+- Puntajes de 0 a 100; `expires_at > started_at`; `completed_at >= started_at`; `failed_matches`, `elapsed_ms` y `position` no negativos; único `(round_id, position)`.
+- Índices `game_rounds (user_id, status, completed_at)` y `round_questions (content_id)`.
+- Además: CHECK: una ronda completada tiene puntaje y fecha, y una en curso no.
 
 **Pruebas clave:** los ejemplos de I§10 dan 91 y 69; la respuesta correcta nunca aparece en la creación ni tras un primer fallo; responder dos veces a la vez cuenta una sola; una ronda ajena da 404; una ronda vencida no cuenta; un nivel bloqueado da 403; dominar justo el 80 % desbloquea; agregar señas no vuelve a bloquear; Ñ y N se distinguen en Deletreo.
 
@@ -169,6 +203,11 @@ Rama: `feature/stage-08-assignments`
 4. Calcular puntaje, estado y desbloqueo de la siguiente.
 5. Vista del estudiante y resultados para profesor y colegio.
 
+**Restricciones e índices** (DEC-60)
+- `assignment_id` y `enrollment_id` de una ronda: ambos con valor o ambos nulos; posición única entre tareas activas; `min_score` y `score` de 0 a 100; aciertos entre 0 y el total de intentos.
+- Índices `assignments (level_id)`, `assignment_results (enrollment_id)`, `game_rounds (assignment_id, enrollment_id)` y `enrollment_content_progress (content_id)`.
+- Además: CHECK: `required_games` no puede estar vacío.
+
 **Pruebas clave:** clase nueva empieza en cero aunque el progreso personal esté avanzado; una ronda personal no cambia el de clase; un juego sin jugar vale 0; bajar el mínimo aprueba a quien ya lo alcanzaba; entrega tardía queda marcada; estudiante retirado no puede jugar la tarea; nivel bloqueado en lo personal se puede jugar por tarea.
 
 ---
@@ -181,6 +220,9 @@ Rama: `feature/stage-09-reports`
 1. Resumen de clase: estudiantes activos en 7 días, señas dominadas, tareas aprobadas y pendientes por revisar.
 2. Lista de estudiantes con filtros, y detalle por estudiante: por nivel, por juego y categorías con menos aciertos.
 3. Resumen del colegio y resumen global del administrador.
+
+**Restricciones e índices** (DEC-60)
+- No crea tablas. Si un reporte resulta lento, el índice va en una migración nueva.
 
 **Pruebas clave:** clase vacía devuelve ceros, no errores; un profesor no ve otra clase ni la práctica personal; los promedios coinciden con un cálculo manual; sin consultas repetidas por cada estudiante.
 
@@ -196,6 +238,10 @@ Rama: `feature/stage-10-recognition`
 3. Guard de consentimiento, validación de frames y comprobaciones previas.
 4. Endpoints `evaluate` y `status`.
 5. Prueba de contrato contra el servicio Python real en local, sin modificarlo.
+
+**Restricciones e índices** (DEC-60)
+- `confidence` de 0 a 1; `latency_ms` no negativo; índice `(user_id, created_at)`.
+- Además: `is_simulated` sin valor por defecto, para que el código siempre lo indique.
 
 **Pruebas clave:** sin consentimiento da 403; revocarlo bloquea de inmediato; Python apagado o lento da 503 en unos 3 segundos; una seña con movimiento responde `DYNAMIC_NOT_SUPPORTED`; las coordenadas no aparecen en logs ni en la base; un intento no cambia el progreso.
 
@@ -228,7 +274,7 @@ Rama: `feature/stage-12-deployment`
 1. Preparar `deploy-manifest.json`, el script de empaquetado y la configuración de Amplify para un proyecto en la subcarpeta `api/`. Consulta la documentación vigente de AWS.
 2. Ejecutar el paquete localmente, fuera del repositorio, y comprobar su tamaño.
 3. Neon: base, conexión directa para migraciones y *pooled* para la aplicación. Ejecutar migraciones y seeds.
-4. Backblaze: bucket privado, llave limitada a ese bucket y CORS.
+4. Backblaze: bucket privado, llave limitada a ese bucket y CORS. **Repetir `npm run storage:cors` cuando exista la dirección pública del frontend:** hoy el bucket solo acepta `http://localhost:5173`. El script reemplaza las reglas con las direcciones de `CORS_ORIGINS`, así que deben estar todas, y necesita otra llave temporal (DEC-57). Después, `npm run storage:check`.
 5. Render: variables de Python con su clave interna. Requiere coordinar con Héctor.
 6. Amplify: variables, publicación y regla `/api/<*>` en el frontend. Configurar `trust proxy` con el número exacto de saltos o las direcciones del proxy, **nunca `true`**, porque permitiría falsificar la IP con `X-Forwarded-For`. Comprobar que el límite de intentos ve la IP real de cada usuario.
 7. Escribir `docs/DEPLOYMENT.md` con pasos, variables y cómo volver atrás.
