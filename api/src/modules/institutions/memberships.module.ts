@@ -9,6 +9,11 @@ import { TypeormUnitOfWork } from '../../shared/infrastructure/typeorm-unit-of-w
 import { SharedModule } from '../../shared/shared.module.js';
 import { AuditService } from '../audit/application/audit.service.js';
 import { AuditModule } from '../audit/audit.module.js';
+import { ClassroomsPersistenceModule } from '../classrooms/classrooms-persistence.module.js';
+import {
+  CLASSROOM_LINKS,
+  type ClassroomLinks,
+} from '../classrooms/domain/classroom-links.port.js';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -35,6 +40,7 @@ import { TypeormMembershipRepository } from './infrastructure/typeorm-membership
     SharedModule,
     AuditModule,
     UsersPersistenceModule,
+    ClassroomsPersistenceModule,
     TypeOrmModule.forFeature([
       InstitutionOrmEntity,
       InstitutionMembershipOrmEntity,
@@ -67,6 +73,7 @@ import { TypeormMembershipRepository } from './infrastructure/typeorm-membership
         institutions: InstitutionRepository,
         memberships: MembershipRepository,
         users: UserRepository,
+        classroomLinks: ClassroomLinks,
         storage: FileStorage,
         audit: AuditService,
         clock: Clock,
@@ -75,6 +82,7 @@ import { TypeormMembershipRepository } from './infrastructure/typeorm-membership
           institutions,
           memberships,
           users,
+          classroomLinks,
           storage,
           audit,
           clock,
@@ -83,6 +91,7 @@ import { TypeormMembershipRepository } from './infrastructure/typeorm-membership
         INSTITUTION_REPOSITORY,
         MEMBERSHIP_REPOSITORY,
         USER_REPOSITORY,
+        CLASSROOM_LINKS,
         FILE_STORAGE,
         AuditService,
         CLOCK,

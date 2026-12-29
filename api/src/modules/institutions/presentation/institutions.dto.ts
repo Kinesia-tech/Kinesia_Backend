@@ -2,6 +2,7 @@ import {
   ApiProperty,
   ApiPropertyOptional,
   IntersectionType,
+  PickType,
 } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -11,6 +12,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   ValidateIf,
@@ -26,6 +28,7 @@ import { InstitutionStatus } from '../domain/institution.js';
 const NAME_MAX = 150;
 const PERSON_NAME_MAX = 80;
 const EMAIL_MAX = 254;
+const ACCOUNT_STATUSES = ['ACTIVE', 'SUSPENDED', 'BANNED', 'DELETED'] as const;
 
 export class CreateInstitutionDto {
   @ApiProperty({ maxLength: NAME_MAX })
@@ -168,6 +171,60 @@ export class InstitutionDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
+}
+
+export class AddAdministratorDto extends PickType(CreateInstitutionDto, [
+  'adminEmail',
+  'adminName',
+]) {}
+
+export class RenewLinkDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required only when several administrators have not activated',
+  })
+  @IfPresent()
+  @IsUUID(undefined, { message: 'Identificador no válido.' })
+  membershipId?: string;
+}
+
+export class AdministratorDto {
+  @ApiProperty({ format: 'uuid' })
+  membershipId: string;
+
+  @ApiProperty({ example: 'KIN-7QX2MB' })
+  userCode: string;
+
+  @ApiProperty()
+  firstName: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  lastName: string | null;
+
+  @ApiProperty()
+  email: string;
+
+  @ApiProperty({ enum: ACCOUNT_STATUSES })
+  status: (typeof ACCOUNT_STATUSES)[number];
+
+  @ApiProperty({ description: 'Has not used the activation link yet' })
+  pendingActivation: boolean;
+
+  @ApiProperty({ format: 'date-time' })
+  joinedAt: string;
+}
+
+export class AddedAdministratorDto {
+  @ApiProperty({ type: AdministratorDto })
+  administrator: AdministratorDto;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Shown only once. Valid for 7 days. Null if the email already had an account',
+  })
+  activationUrl: string | null;
 }
 
 export class ActivationLinkDto {

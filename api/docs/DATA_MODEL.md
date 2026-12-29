@@ -178,7 +178,7 @@ CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés. UK `(id, ins
 |---|---|---|
 | `institution_id` | FK | UK `(id, institution_id)` |
 | `code` | varchar(10) UK | `CLS-XXXXXX` |
-| `name`, `description` | varchar(120), text | |
+| `name`, `description` | varchar(120), text | `description` admite nulo |
 | `status` | enum | `ACTIVE`, `ARCHIVED` |
 | `created_by` | FK users | |
 
@@ -188,7 +188,7 @@ CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés. UK `(id, ins
 |---|---|---|
 | `classroom_id`, `membership_id` | FK | UK parcial con `removed_at IS NULL` |
 | `institution_id` | uuid | Parte de ambas llaves foráneas |
-| `assigned_at`, `removed_at` | | |
+| `assigned_at`, `removed_at` | | Una fila por periodo. CHECK: `removed_at >= assigned_at` |
 
 **`classroom_enrollments`** 🔁
 
@@ -197,7 +197,9 @@ CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés. UK `(id, ins
 | `classroom_id`, `membership_id` | FK | UK juntos; al volver se reactiva la misma fila |
 | `institution_id` | uuid | Parte de ambas llaves foráneas |
 | `status` | enum | `ACTIVE`, `REMOVED` |
-| `enrolled_at`, `ended_at` | | |
+| `enrolled_at`, `ended_at` | | Del periodo actual. CHECK: `ended_at >= enrolled_at` |
+
+CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés.
 
 **`classroom_requests`** 🆕
 
@@ -207,7 +209,9 @@ CHECK: `status = 'ACTIVE'` solo si `ended_at` es nulo, y al revés. UK `(id, ins
 | `type` | enum | `JOIN`, `LEAVE` |
 | `status` | enum | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
 | `message` | varchar(300), nulo | |
-| `resolved_by`, `resolved_at` | nulos | |
+| `resolved_by`, `resolved_at` | nulos | Quien aprobó, rechazó o canceló |
+
+CHECK: ambos son nulos si está `PENDING`, y ambos tienen valor si no.
 
 UK parcial `(classroom_id, user_id, type)` con `status = 'PENDING'`.
 
@@ -358,7 +362,8 @@ Solo se agregan filas: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` (DEC-4
 ## 5. Índices mínimos además de las claves
 
 - `institution_memberships (user_id, status)`
-- `classroom_requests (classroom_id, status)`
+- `classrooms (institution_id)`, `classroom_teachers (membership_id)` y `classroom_enrollments (membership_id)`
+- `classroom_requests (classroom_id, status)` y `classroom_requests (user_id)`
 - `contents (category_id, status)`
 - `game_rounds (user_id, status, completed_at)` y `game_rounds (assignment_id, enrollment_id)`
 - `audit_logs (institution_id, created_at)`

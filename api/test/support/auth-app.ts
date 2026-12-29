@@ -86,7 +86,7 @@ export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
   const base = `${await app.getUrl()}/api/v1`;
 
   async function call(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     { body, bearer, refresh, origin = ORIGIN }: CallOptions = {},
   ): Promise<Reply> {
@@ -119,6 +119,7 @@ export async function startAuthApp(options: { rateLimit?: boolean } = {}) {
     mail,
     get: (path: string, options?: CallOptions) => call('GET', path, options),
     post: (path: string, options?: CallOptions) => call('POST', path, options),
+    put: (path: string, options?: CallOptions) => call('PUT', path, options),
     patch: (path: string, options?: CallOptions) =>
       call('PATCH', path, options),
     delete: (path: string, options?: CallOptions) =>

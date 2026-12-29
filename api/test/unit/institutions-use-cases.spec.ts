@@ -144,7 +144,7 @@ describe('institution use cases', () => {
   describe('activation link', () => {
     it('replaces the earlier one until the account is activated', async () => {
       const { id, activationUrl } = await school();
-      const next = await t.institutions.renewActivationLink(ADMIN, id);
+      const next = await t.administrators.renewActivationLink(ADMIN, id);
       const activate = (url: string) =>
         t.activate.execute({ token: tokenOf(url), newPassword: PASSWORD });
       await expect(activate(activationUrl!)).rejects.toEqual(
@@ -152,7 +152,7 @@ describe('institution use cases', () => {
       );
       await activate(next);
       await expect(
-        t.institutions.renewActivationLink(ADMIN, id),
+        t.administrators.renewActivationLink(ADMIN, id),
       ).rejects.toEqual(code('ALREADY_ACTIVATED'));
     });
 
@@ -165,7 +165,7 @@ describe('institution use cases', () => {
           newPassword: PASSWORD,
         }),
       ).rejects.toEqual(code('INVALID_OR_EXPIRED_LINK'));
-      const next = await t.institutions.renewActivationLink(ADMIN, id);
+      const next = await t.administrators.renewActivationLink(ADMIN, id);
       await t.activate.execute({ token: tokenOf(next), newPassword: PASSWORD });
     });
 
@@ -173,14 +173,14 @@ describe('institution use cases', () => {
       const { id, institution, administrator } = await school();
       administrator.status = UserStatus.Banned;
       await expect(
-        t.institutions.renewActivationLink(ADMIN, id),
+        t.administrators.renewActivationLink(ADMIN, id),
       ).rejects.toEqual(code('ALREADY_ACTIVATED'));
       await setStatus(institution, InstitutionStatus.Deleted);
       await expect(
-        t.institutions.renewActivationLink(ADMIN, id),
+        t.administrators.renewActivationLink(ADMIN, id),
       ).rejects.toEqual(code('INSTITUTION_DELETED'));
       await expect(
-        t.institutions.renewActivationLink(ADMIN, randomUUID()),
+        t.administrators.renewActivationLink(ADMIN, randomUUID()),
       ).rejects.toEqual(code('NOT_FOUND'));
     });
   });
@@ -230,6 +230,138 @@ describe('institution use cases', () => {
           InstitutionStatus.Active,
         ),
       ).rejects.toEqual(code('NOT_FOUND'));
+    });
+  });
+
+  describe('administrators', () => {
+    const add = (institutionId: string, email: string) =>
+      t.administrators.add({
+        actorId: ADMIN,
+        institutionId,
+        email,
+        name: 'Coordinación',
+      });
+    const remove = (institutionId: string, membershipId: string) =>
+      t.administrators.remove(ADMIN, institutionId, membershipId);
+    const newEmail = () => `${randomUUID()}@school.edu`;
+
+    it('adds a new account with a link, or an existing one without it', async () => {
+      const { id, administrator } = await school();
+      const email = newEmail();
+      const created = await add(id, email);
+      expect(created).toMatchObject({
+        activationUrl: expect.stringContaining('/activate?token=') as string,
+        administrator: {
+          email,
+          firstName: 'Coordinación',
+          pendingActivation: true,
+        },
+      });
+      expect(t.emails.at(-1)).toMatchObject({ to: email });
+      const existing = await person();
+      const added = await add(id, existing.email);
+      expect(added).toMatchObject({
+        activationUrl: null,
+        administrator: { firstName: 'Ana', pendingActivation: false },
+      });
+      expect(
+        (await t.administrators.list(id)).map((item) => item.email),
+      ).toEqual([administrator.email, email, existing.email]);
+      expect(t.db.audit.at(-1)).toMatchObject({
+        action: 'membership.started',
+        actorUserId: ADMIN,
+        institutionId: id,
+        metadata: { role: 'INSTITUTION_ADMIN' },
+      });
+    });
+
+    it('rejects who already has a role there, or cannot log in', async () => {
+      const { id, administrator } = await school();
+      const teacher = await person();
+      await t.teachers.appoint(ADMIN, id, teacher.userCode);
+      const student = await person();
+      enrollStudent(id, student.id);
+      const banned = await person({ status: UserStatus.Banned });
+      for (const [email, expected] of [
+        [administrator.email, 'ALREADY_MEMBER'],
+        [teacher.email, 'ALREADY_MEMBER'],
+        [student.email, 'ACTIVE_STUDENT'],
+        [banned.email, 'ACCOUNT_NOT_ACTIVE'],
+      ] as const) {
+        await expect(add(id, email)).rejects.toEqual(code(expected));
+      }
+      await expect(add(randomUUID(), newEmail())).rejects.toEqual(
+        code('NOT_FOUND'),
+      );
+      await expect(t.administrators.list(randomUUID())).rejects.toEqual(
+        code('NOT_FOUND'),
+      );
+    });
+
+    it('removes one while another active account stays', async () => {
+      const { id, administrator, institution } = await school();
+      const [first] = await t.administrators.list(id);
+      await expect(remove(id, first.membershipId)).rejects.toEqual(
+        code('LAST_INSTITUTION_ADMIN'),
+      );
+      const other = await person();
+      const { administrator: second } = await add(id, other.email);
+      other.status = UserStatus.Banned;
+      await expect(remove(id, first.membershipId)).rejects.toEqual(
+        code('LAST_INSTITUTION_ADMIN'),
+      );
+      other.status = UserStatus.Active;
+      await remove(id, first.membershipId);
+      expect(t.db.audit.at(-1)).toMatchObject({
+        action: 'membership.ended',
+        metadata: { userId: administrator.id, reason: 'ADMINISTRATOR_REMOVED' },
+      });
+      const another = await school();
+      const teacher = await person();
+      const appointed = await t.teachers.appoint(ADMIN, id, teacher.userCode);
+      for (const [at, membershipId] of [
+        [id, first.membershipId],
+        [id, appointed.membershipId],
+        [another.id, second.membershipId],
+      ] as const) {
+        await expect(remove(at, membershipId)).rejects.toEqual(
+          code('NOT_FOUND'),
+        );
+      }
+      await setStatus(institution, InstitutionStatus.Deleted);
+      await expect(remove(id, second.membershipId)).rejects.toEqual(
+        code('INSTITUTION_DELETED'),
+      );
+    });
+
+    it('asks whose link it is when several accounts are waiting', async () => {
+      const { id } = await school();
+      const { administrator } = await add(id, newEmail());
+      const renew = (membershipId?: string) =>
+        t.administrators.renewActivationLink(ADMIN, id, membershipId);
+      await expect(renew()).rejects.toEqual(
+        code('SEVERAL_PENDING_ADMINISTRATORS'),
+      );
+      await renew(administrator.membershipId);
+      expect(t.emails.at(-1)?.to).toBe(administrator.email);
+      await expect(renew(randomUUID())).rejects.toEqual(code('NOT_FOUND'));
+      const active = await person();
+      const added = await add(id, active.email);
+      await expect(renew(added.administrator.membershipId)).rejects.toEqual(
+        code('ALREADY_ACTIVATED'),
+      );
+    });
+
+    it('a deleted institution needs an administrator before it comes back', async () => {
+      const { email, id: userId } = await person();
+      const { id, institution } = await school(email);
+      await setStatus(institution, InstitutionStatus.Deleted);
+      await t.accounts.deleteOwn(userId, PASSWORD);
+      await expect(
+        setStatus(institution, InstitutionStatus.Active),
+      ).rejects.toEqual(code('INSTITUTION_WITHOUT_ADMIN'));
+      await add(id, newEmail());
+      await setStatus(institution, InstitutionStatus.Active);
     });
   });
 

@@ -23,6 +23,7 @@ import {
 } from '../users/domain/user.repository.js';
 import { UsersPersistenceModule } from '../users/users-persistence.module.js';
 import { InstitutionAdministrationService } from './application/institution-administration.service.js';
+import { InstitutionAdministratorsService } from './application/institution-administrators.service.js';
 import { InstitutionProfileService } from './application/institution-profile.service.js';
 import { MembershipService } from './application/membership.service.js';
 import { TeacherService } from './application/teacher.service.js';
@@ -105,7 +106,7 @@ import { InstitutionsController } from './presentation/institutions.controller.j
       ],
     },
     {
-      provide: InstitutionAdministrationService,
+      provide: InstitutionAdministratorsService,
       useFactory: (
         institutions: InstitutionRepository,
         memberships: MembershipRepository,
@@ -116,7 +117,7 @@ import { InstitutionsController } from './presentation/institutions.controller.j
         emailSender: EmailSender,
         transactions: TransactionRunner,
       ) =>
-        new InstitutionAdministrationService(
+        new InstitutionAdministratorsService(
           institutions,
           memberships,
           membershipService,
@@ -134,6 +135,33 @@ import { InstitutionsController } from './presentation/institutions.controller.j
         PasswordLinkService,
         AuditService,
         EMAIL_SENDER,
+        TRANSACTION_RUNNER,
+      ],
+    },
+    {
+      provide: InstitutionAdministrationService,
+      useFactory: (
+        institutions: InstitutionRepository,
+        memberships: MembershipRepository,
+        membershipService: MembershipService,
+        administrators: InstitutionAdministratorsService,
+        audit: AuditService,
+        transactions: TransactionRunner,
+      ) =>
+        new InstitutionAdministrationService(
+          institutions,
+          memberships,
+          membershipService,
+          administrators,
+          audit,
+          transactions,
+        ),
+      inject: [
+        INSTITUTION_REPOSITORY,
+        MEMBERSHIP_REPOSITORY,
+        MembershipService,
+        InstitutionAdministratorsService,
+        AuditService,
         TRANSACTION_RUNNER,
       ],
     },

@@ -73,10 +73,13 @@ Todos tienen `statusCode`, `code`, `message`, `details`, `path` y `timestamp`. U
 | `LAST_ADMINISTRATOR`, `LAST_INSTITUTION_ADMIN`, `OWN_ACCOUNT`, `ACCOUNT_DELETED` | Mensaje |
 | `INSTITUTION_SUSPENDED` | Volver al espacio personal |
 | `PERSON_NOT_FOUND`, `ALREADY_MEMBER`, `ACTIVE_STUDENT` | Mensaje al nombrar un profesor |
-| `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `INSTITUTION_DELETED` | Mensaje al administrar colegios |
+| `ACCOUNT_NOT_ACTIVE`, `ALREADY_ACTIVATED`, `SEVERAL_PENDING_ADMINISTRATORS`, `INSTITUTION_DELETED`, `INSTITUTION_WITHOUT_ADMIN` | Mensaje al administrar colegios |
 | `LEVEL_LOCKED`, `ASSIGNMENT_LOCKED` | Mostrar qué falta |
 | `NOT_ENOUGH_CONTENT` | "Disponible pronto" |
 | `CAMERA_CONSENT_REQUIRED` | Abrir el aviso de cámara |
+| `CLASSROOM_CODE_NOT_FOUND`, `ALREADY_ENROLLED`, `STAFF_CANNOT_JOIN` | Mensaje al pedir entrar a una clase |
+| `REQUEST_ALREADY_RESOLVED` | Mensaje y volver a cargar las solicitudes |
+| `CLASSROOM_HAS_STUDENTS`, `CLASSROOM_ARCHIVED` | Mensaje al administrar una clase |
 | `EMAIL_TAKEN`, `REQUEST_ALREADY_PENDING` | Mensaje |
 | `TOO_MANY_REQUESTS` | Pedir que espere |
 
@@ -145,6 +148,17 @@ interface Institution {
   createdAt: string
 }
 
+interface InstitutionAdministrator {
+  membershipId: string
+  userCode: string
+  firstName: string
+  lastName: string | null
+  email: string
+  status: AccountStatus
+  pendingActivation: boolean  // aún no abre su enlace: se puede renovar
+  joinedAt: string
+}
+
 interface Member {
   membershipId: string
   role: MembershipRole
@@ -152,6 +166,57 @@ interface Member {
   userCode: string
   firstName: string
   lastName: string | null
+}
+
+interface Classroom {           // para sus profesores y el colegio
+  id: string
+  institutionId: string
+  code: string                // CLS-XXXXXX, para compartir
+  name: string
+  description: string | null
+  status: 'ACTIVE' | 'ARCHIVED'
+  teachers: { membershipId: string; userCode: string; firstName: string; lastName: string | null }[]
+  studentCount: number
+  pendingRequestCount: number
+  createdAt: string
+}
+
+interface MyClassroom {
+  id: string
+  name: string
+  description: string | null
+  role: 'TEACHER' | 'STUDENT'
+  code: string | null         // null para estudiantes
+  institution: { id: string; name: string }
+  teachers: { firstName: string; lastName: string | null }[]
+  leaveRequested: boolean     // pidió salir y espera respuesta
+}
+
+interface ClassroomStudent {
+  enrollmentId: string
+  membershipId: string
+  userCode: string
+  firstName: string
+  lastName: string | null
+  enrolledAt: string
+}
+
+interface ClassroomRequest {
+  id: string
+  type: 'JOIN' | 'LEAVE'
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  message: string | null
+  createdAt: string
+  resolvedAt: string | null
+}
+
+interface MyClassroomRequest extends ClassroomRequest {
+  classroom: { id: string; name: string }
+  institution: { id: string; name: string }
+}
+
+interface ClassroomRequestForReview extends ClassroomRequest {
+  person: { userCode: string; firstName: string; lastName: string | null }
 }
 
 interface AuthResponse { accessToken: string; user: Me }
@@ -370,24 +435,28 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
-| `POST /classroom-requests` | 👤 | `{ type: 'JOIN', classroomCode, message? }` o `{ type: 'LEAVE', classroomId, message? }` → `201` |
-| `GET /classroom-requests/me` | 👤 | → solicitudes propias |
-| `DELETE /classroom-requests/:id` | 👤 | Cancela → `204` |
-| `GET /classrooms/me` | 👤 | → clases donde estudia o enseña |
+| `POST /classroom-requests` | 👤 | `{ type: 'JOIN', classroomCode, message? }` o `{ type: 'LEAVE', classroomId, message? }` → `201 MyClassroomRequest`. Máximo 5 por minuto por persona |
+| `GET /classroom-requests/me?page&pageSize` | 👤 | → `Page<MyClassroomRequest>`, primero las más nuevas |
+| `DELETE /classroom-requests/:id` | 👤 | Cancela la propia → `204` |
+| `GET /classrooms/me` | 👤 | → `MyClassroom[]`: activas, en colegios activos |
 | `GET /classrooms/:id/assignments/me` | 🎓 | → tareas con su estado y puntaje |
+
+**Entrar a una clase.** El código acepta minúsculas. Un código desconocido, de una clase archivada o de un colegio suspendido responde igual: `404 CLASSROOM_CODE_NOT_FOUND`. Mientras la solicitud esté pendiente, la persona ve el nombre de la clase y del colegio, pero no aparece en `GET /classrooms/me`. Si la rechazan o la cancela, puede enviar otra.
+
+**Salir.** La persona sigue en la clase hasta que lo aprueben. Al salir de la última clase de un colegio, ese colegio desaparece de `memberships`: vuelve a pedir `GET /auth/me`.
 
 ### Clases: profesor y colegio
 
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
-| `GET /institutions/:id/classrooms` | 👩‍🏫 | Profesor: las suyas. Colegio: todas |
-| `POST /institutions/:id/classrooms` | profesor o 🏫 | `{ name, description? }` → `201` con `code` |
-| `GET`, `PATCH /classrooms/:id` | 👩‍🏫 | |
-| `POST /classrooms/:id/archive` | 👩‍🏫 | → `204` |
-| `PUT /classrooms/:id/teachers` | 🏫 | `{ membershipIds: [] }`: reemplaza la lista |
-| `GET /classrooms/:id/requests?status=PENDING` | 👩‍🏫 | → `Page` |
-| `POST /classroom-requests/:id/approve` y `/reject` | 👩‍🏫 | → solicitud actualizada |
-| `GET /classrooms/:id/students` | 👩‍🏫 | → `Page` con resumen de progreso |
+| `GET /institutions/:id/classrooms?status&search&page&pageSize` | 👩‍🏫 | → `Page<Classroom>`, primero las más nuevas. Profesor: las suyas. Colegio: todas. `search`: nombre o código |
+| `POST /institutions/:id/classrooms` | profesor o 🏫 | `{ name, description? }` → `201 Classroom`. Si la crea un profesor, queda asignado |
+| `GET`, `PATCH /classrooms/:id` | 👩‍🏫 | → `Classroom`. `PATCH`: `{ name?, description? }`; `null` borra la descripción |
+| `POST /classrooms/:id/archive` | 👩‍🏫 | → `204`. No se puede deshacer. Cancela sus solicitudes pendientes. Con estudiantes, `409` |
+| `PUT /classrooms/:id/teachers` | 🏫 | `{ membershipIds: [] }` → `Classroom`. Reemplaza la lista, que puede quedar vacía. Máximo 50, docentes de ese colegio |
+| `GET /classrooms/:id/requests?status&page&pageSize` | 👩‍🏫 | → `Page<ClassroomRequestForReview>`, primero las más antiguas. Sin `status`, todas |
+| `POST /classroom-requests/:id/approve` y `/reject` | 👩‍🏫 | → `ClassroomRequestForReview`. Si la cuenta está bloqueada, no se aprueba el ingreso: `409 ACCOUNT_NOT_ACTIVE` |
+| `GET /classrooms/:id/students?search&page&pageSize` | 👩‍🏫 | → `Page<ClassroomStudent>`, por nombre. El resumen de progreso llega en la etapa 9 |
 | `DELETE /classrooms/:id/students/:enrollmentId` | 👩‍🏫 | → `204` |
 | `GET /classrooms/:id/assignments` | 👩‍🏫 | |
 | `POST /classrooms/:id/assignments` | 👩‍🏫 | `{ levelCode, title, instructions?, dueAt, minScore }` |
@@ -396,6 +465,10 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 | `GET /assignments/:id/results` | 👩‍🏫 | → resultado por estudiante |
 | `GET /classrooms/:id/progress` | 👩‍🏫 | → resumen de la clase |
 | `GET /institutions/:id/students/:membershipId/progress` | 👩‍🏫 | → detalle en ese colegio |
+
+**Acceso a una clase.** Si la persona no la enseña ni administra el colegio, la respuesta es `404 NOT_FOUND`, igual que si no existiera, aunque enseñe otra clase del mismo colegio. Un estudiante de la clase recibe `403 FORBIDDEN`. Si un profesor deja la clase o el colegio, pierde el acceso en la siguiente petición.
+
+Quien revisa ve el nombre y el código `KIN-` de cada persona, nunca su correo, teléfono ni fecha de nacimiento.
 
 ### Colegio
 
@@ -421,8 +494,11 @@ El tiempo lo mide el servidor; el reloj del navegador es solo visual. Si la pers
 | `GET /admin/institutions?status&search&page&pageSize` | → `Page<Institution>`, primero los más nuevos. `search`: nombre, correo de contacto o código |
 | `POST /admin/institutions` | `{ name, contactEmail, adminEmail, adminName }` → `201 { institution, activationUrl }` |
 | `PATCH /admin/institutions/:id` | `{ name?, contactEmail? }` → `Institution` |
-| `POST /admin/institutions/:id/activation-link` | → `201 { activationUrl }`. Anula los enlaces anteriores. Si la cuenta ya se activó, `409 ALREADY_ACTIVATED` |
-| `PATCH /admin/institutions/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED', reason? }` → `Institution`. `ACTIVE` también recupera un colegio eliminado, con sus miembros |
+| `POST /admin/institutions/:id/activation-link` | `{ membershipId? }` (cuerpo opcional) → `201 { activationUrl }`. Anula los enlaces anteriores. Si la cuenta ya se activó, `409 ALREADY_ACTIVATED`. Si hay varias sin activar y no se indica cuál, `409 SEVERAL_PENDING_ADMINISTRATORS` |
+| `GET /admin/institutions/:id/administrators` | → `InstitutionAdministrator[]` |
+| `POST /admin/institutions/:id/administrators` | `{ adminEmail, adminName }` → `201 { administrator, activationUrl }`. Si ya tiene un rol en ese colegio, `409` |
+| `DELETE /admin/institutions/:id/administrators/:membershipId` | → `204`. Si es la última persona, `409 LAST_INSTITUTION_ADMIN` |
+| `PATCH /admin/institutions/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED', reason? }` → `Institution`. `ACTIVE` también recupera un colegio eliminado, con sus miembros. Si se quedó sin quien lo administre, `409 INSTITUTION_WITHOUT_ADMIN`: agrega a alguien primero |
 | `DELETE /admin/institutions/:id` | → `204`. Deja de existir para sus miembros |
 | `GET /admin/users?status&role&search&page&pageSize` | → `Page<AdminUser>`, primero las más nuevas. `role`: `ADMIN`, `USER` o un rol de colegio (`MembershipRole`), que busca en cualquier colegio. `search`: nombre, correo o código |
 | `PATCH /admin/users/:id/status` | `{ status: 'ACTIVE' \| 'SUSPENDED' \| 'BANNED', reason? }` → `AdminUser`. `ACTIVE` también recupera una cuenta eliminada, pero no sus membresías |

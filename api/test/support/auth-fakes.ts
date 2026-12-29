@@ -22,8 +22,13 @@ import type { RefreshTokenRepository } from '../../src/modules/auth/domain/refre
 import type { RefreshToken } from '../../src/modules/auth/domain/refresh-token.js';
 import { CameraConsentUseCase } from '../../src/modules/legal/application/camera-consent.use-case.js';
 import { ConsentService } from '../../src/modules/legal/application/consent.service.js';
+import { ClassroomAccessService } from '../../src/modules/classrooms/application/classroom-access.service.js';
+import { ClassroomRequestService } from '../../src/modules/classrooms/application/classroom-request.service.js';
+import { ClassroomService } from '../../src/modules/classrooms/application/classroom.service.js';
+import { EnrollmentService } from '../../src/modules/classrooms/application/enrollment.service.js';
 import { InstitutionAccessService } from '../../src/modules/institutions/application/institution-access.service.js';
 import { InstitutionAdministrationService } from '../../src/modules/institutions/application/institution-administration.service.js';
+import { InstitutionAdministratorsService } from '../../src/modules/institutions/application/institution-administrators.service.js';
 import { InstitutionProfileService } from '../../src/modules/institutions/application/institution-profile.service.js';
 import { MembershipService } from '../../src/modules/institutions/application/membership.service.js';
 import { TeacherService } from '../../src/modules/institutions/application/teacher.service.js';
@@ -47,6 +52,7 @@ import {
 import { ImageUploadService } from '../../src/shared/application/image-upload.service.js';
 import type { FileStorage } from '../../src/shared/domain/file-storage.port.js';
 import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
+import { createClassroomFakes } from './classroom-fakes.js';
 import { createInstitutionFakes } from './institution-fakes.js';
 
 const find = <T>(rows: T[], test: (row: T) => boolean) =>
@@ -266,11 +272,45 @@ export function createAuthFakes() {
   });
   const terms = new ConsentService(documents, consents, audit, clock);
   const schools = createInstitutionFakes();
+  const rooms = createClassroomFakes();
   const membershipService = new MembershipService(
     schools.institutions,
     schools.memberships,
     users,
+    rooms.links,
     storage,
+    audit,
+    clock,
+  );
+  const links = new PasswordLinkService(
+    passwordTokens,
+    clock,
+    'https://app.example.com',
+  );
+  const administrators = new InstitutionAdministratorsService(
+    schools.institutions,
+    schools.memberships,
+    membershipService,
+    users,
+    links,
+    audit,
+    emailSender,
+    transactions,
+  );
+  const access = new InstitutionAccessService(
+    schools.institutions,
+    schools.memberships,
+  );
+  const classroomAccess = new ClassroomAccessService(
+    rooms.classrooms,
+    rooms.enrollments,
+    access,
+  );
+  const enrollmentService = new EnrollmentService(
+    rooms.enrollments,
+    rooms.requests,
+    schools.memberships,
+    membershipService,
     audit,
     clock,
   );
@@ -285,11 +325,6 @@ export function createAuthFakes() {
     accessTokens,
     profiles,
     clock,
-  );
-  const links = new PasswordLinkService(
-    passwordTokens,
-    clock,
-    'https://app.example.com',
   );
   const redeemer = new PasswordLinkRedeemer(
     users,
@@ -355,18 +390,43 @@ export function createAuthFakes() {
       clock,
     ),
     schools: schools.db,
-    access: new InstitutionAccessService(
+    access,
+    rooms: rooms.db,
+    classroomAccess,
+    classrooms: new ClassroomService(
+      rooms.classrooms,
+      rooms.enrollments,
+      rooms.requests,
       schools.institutions,
       schools.memberships,
+      access,
+      classroomAccess,
+      enrollmentService,
+      audit,
+      transactions,
+      clock,
     ),
+    classroomRequests: new ClassroomRequestService(
+      rooms.classrooms,
+      rooms.enrollments,
+      rooms.requests,
+      schools.institutions,
+      schools.memberships,
+      users,
+      classroomAccess,
+      enrollmentService,
+      audit,
+      transactions,
+      clock,
+    ),
+    requestRepository: rooms.requests,
+    administrators,
     institutions: new InstitutionAdministrationService(
       schools.institutions,
       schools.memberships,
       membershipService,
-      users,
-      links,
+      administrators,
       audit,
-      emailSender,
       transactions,
     ),
     teachers: new TeacherService(

@@ -29,19 +29,27 @@ import {
 } from '../../../shared/presentation/access.decorators.js';
 import { ErrorResponseDto } from '../../../shared/presentation/error-response.dto.js';
 import { InstitutionAdministrationService } from '../application/institution-administration.service.js';
+import { InstitutionAdministratorsService } from '../application/institution-administrators.service.js';
 import { InstitutionProfileService } from '../application/institution-profile.service.js';
 import { type Institution, InstitutionStatus } from '../domain/institution.js';
 import {
   ActivationLinkDto,
+  AddAdministratorDto,
+  AddedAdministratorDto,
+  AdministratorDto,
   ChangeInstitutionStatusDto,
   CreatedInstitutionDto,
   CreateInstitutionDto,
   InstitutionDto,
   InstitutionPageDto,
   ListInstitutionsDto,
+  RenewLinkDto,
   UpdateInstitutionDto,
 } from './institutions.dto.js';
-import { toInstitutionDto } from './institutions.presenter.js';
+import {
+  toAdministratorDto,
+  toInstitutionDto,
+} from './institutions.presenter.js';
 
 const errorBody = { type: ErrorResponseDto };
 
@@ -52,6 +60,7 @@ const errorBody = { type: ErrorResponseDto };
 export class AdminInstitutionsController {
   constructor(
     private readonly administration: InstitutionAdministrationService,
+    private readonly administrators: InstitutionAdministratorsService,
     private readonly profile: InstitutionProfileService,
   ) {}
 
@@ -109,18 +118,72 @@ export class AdminInstitutionsController {
   @ApiNotFoundResponse(errorBody)
   @ApiConflictResponse({
     ...errorBody,
-    description: 'ALREADY_ACTIVATED or INSTITUTION_DELETED',
+    description:
+      'ALREADY_ACTIVATED, SEVERAL_PENDING_ADMINISTRATORS or INSTITUTION_DELETED',
   })
   async renewLink(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
+    // The body is optional.
+    @Body() body?: RenewLinkDto,
   ): Promise<ActivationLinkDto> {
     return {
-      activationUrl: await this.administration.renewActivationLink(
+      activationUrl: await this.administrators.renewActivationLink(
         actor.id,
         id,
+        body?.membershipId,
       ),
     };
+  }
+
+  @Get(':id/administrators')
+  @ApiOperation({ summary: 'Who manages an institution, oldest first' })
+  @ApiOkResponse({ type: [AdministratorDto] })
+  @ApiNotFoundResponse(errorBody)
+  async listAdministrators(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AdministratorDto[]> {
+    return (await this.administrators.list(id)).map(toAdministratorDto);
+  }
+
+  @Post(':id/administrators')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Add someone who manages the institution' })
+  @ApiCreatedResponse({ type: AddedAdministratorDto })
+  @ApiNotFoundResponse(errorBody)
+  @ApiConflictResponse({
+    ...errorBody,
+    description: 'ALREADY_MEMBER, ACTIVE_STUDENT or ACCOUNT_NOT_ACTIVE',
+  })
+  async addAdministrator(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AddAdministratorDto,
+  ): Promise<AddedAdministratorDto> {
+    const { administrator, activationUrl } = await this.administrators.add({
+      actorId: actor.id,
+      institutionId: id,
+      email: body.adminEmail,
+      name: body.adminName,
+    });
+    return { administrator: toAdministratorDto(administrator), activationUrl };
+  }
+
+  @Delete(':id/administrators/:membershipId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove someone who manages the institution' })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse(errorBody)
+  @ApiConflictResponse({
+    ...errorBody,
+    description: 'LAST_INSTITUTION_ADMIN or INSTITUTION_DELETED',
+  })
+  async removeAdministrator(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+  ): Promise<void> {
+    await this.administrators.remove(actor.id, id, membershipId);
   }
 
   @Patch(':id/status')
@@ -128,7 +191,10 @@ export class AdminInstitutionsController {
   @ApiOperation({ summary: 'Suspend or reactivate an institution' })
   @ApiOkResponse({ type: InstitutionDto })
   @ApiNotFoundResponse(errorBody)
-  @ApiConflictResponse({ ...errorBody, description: 'INSTITUTION_DELETED' })
+  @ApiConflictResponse({
+    ...errorBody,
+    description: 'INSTITUTION_DELETED or INSTITUTION_WITHOUT_ADMIN',
+  })
   async changeStatus(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

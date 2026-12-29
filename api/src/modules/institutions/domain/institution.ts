@@ -62,3 +62,23 @@ export class AlreadyActivatedError extends DomainError {
     );
   }
 }
+
+export class SeveralPendingAdministratorsError extends DomainError {
+  constructor() {
+    super(
+      'conflict',
+      'SEVERAL_PENDING_ADMINISTRATORS',
+      'Hay varias cuentas sin activar en este colegio. Indica para cuál es el enlace.',
+    );
+  }
+}
+
+export class InstitutionWithoutAdministratorError extends DomainError {
+  constructor() {
+    super(
+      'conflict',
+      'INSTITUTION_WITHOUT_ADMIN',
+      'El colegio no tiene quien lo administre. Agrega a alguien antes de reactivarlo.',
+    );
+  }
+}
