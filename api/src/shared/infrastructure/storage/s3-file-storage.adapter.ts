@@ -72,6 +72,23 @@ export class S3FileStorageAdapter implements FileStorage {
     });
   }
 
+  async write(
+    key: string,
+    body: Uint8Array,
+    contentType: string,
+  ): Promise<void> {
+    await this.attempt('write', () =>
+      this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+        }),
+      ),
+    );
+  }
+
   async remove(key: string): Promise<boolean> {
     try {
       // Backblaze only hides a file deleted by name. Deleting each version removes it for real.

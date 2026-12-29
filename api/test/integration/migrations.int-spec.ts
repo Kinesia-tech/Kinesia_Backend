@@ -4,16 +4,21 @@ import { connectToEmptyDatabase, disconnect } from './test-database.js';
 
 const TABLES = [
   'audit_logs',
+  'categories',
   'classroom_enrollments',
   'classroom_requests',
   'classroom_teachers',
   'classrooms',
+  'content_components',
+  'contents',
   'institution_memberships',
   'institutions',
   'legal_consents',
   'legal_documents',
+  'levels',
   'password_tokens',
   'refresh_tokens',
+  'user_content_progress',
   'users',
 ];
 

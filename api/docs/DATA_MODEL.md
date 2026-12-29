@@ -233,7 +233,7 @@ UK parcial `(classroom_id, user_id, type)` con `status = 'PENDING'`.
 | Columna | Tipo | Notas |
 |---|---|---|
 | `level_id` | FK | |
-| `slug` | varchar(80) UK | |
+| `slug` | varchar(80) UK | CHECK de formato. Sale del primer nombre y no cambia |
 | `name`, `description` | varchar(100), text | |
 | `position` | int | |
 
@@ -242,18 +242,18 @@ UK parcial `(classroom_id, user_id, type)` con `status = 'PENDING'`.
 | Columna | Tipo | Notas |
 |---|---|---|
 | `category_id` | FK | De aquí sale el nivel |
-| `slug` | varchar(100) UK | |
+| `slug` | varchar(100) UK | CHECK de formato. Fijo desde la primera publicación (DEC-75) |
 | `label` | varchar(150) | Texto visible |
 | `type` | enum | `LETTER`, `NUMBER`, `WORD`, `PHRASE` |
-| `motion` | enum | `STATIC`, `DYNAMIC` |
-| `supports_camera` | boolean | |
-| `video_key`, `thumbnail_key` | varchar, nulos | |
+| `motion` | enum | `STATIC` por defecto, `DYNAMIC` (PEN-15) |
+| `supports_camera` | boolean | `false` por defecto |
+| `video_key`, `thumbnail_key` | varchar, nulos, UK | Un archivo pertenece a un solo contenido (DEC-77) |
 | `status` | enum | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
 | `reviewer_name` | varchar(120), nulo | Quien validó la seña |
-| `published_at`, `published_by` | nulos | |
+| `published_at`, `published_by` | nulos | De la última publicación. Se conservan al volver a borrador |
 | `position` | int | |
 
-CHECK: si `status = 'PUBLISHED'`, `video_key` no es nulo.
+CHECK: si `status = 'PUBLISHED'`, `video_key` y `published_at` no son nulos. En `levels`, `categories`, `contents` y `content_components`, `position > 0`; `unlock_threshold`, de 0 a 100.
 
 **`content_components`** 🆕: señas que forman una frase.
 
@@ -261,7 +261,7 @@ CHECK: si `status = 'PUBLISHED'`, `video_key` no es nulo.
 |---|---|---|
 | `phrase_id` | FK contents | PK junto con `position` |
 | `position` | int | Orden en LSC |
-| `component_id` | FK contents | Puede repetirse en la misma frase |
+| `component_id` | FK contents | Puede repetirse en la misma frase. CHECK: no es la misma frase |
 
 ### Juegos y progreso
 
@@ -297,7 +297,7 @@ CHECK: si `status = 'PUBLISHED'`, `video_key` no es nulo.
 |---|---|---|
 | `user_id` o `enrollment_id` | FK | UK con `content_id` |
 | `content_id` | FK | |
-| `total_attempts`, `correct_attempts` | int | CHECK: correctos ≤ totales |
+| `total_attempts`, `correct_attempts` | int | CHECK: 0 ≤ correctos ≤ totales |
 | `mastered_at` | nulo | Reemplaza al booleano `mastered` y dice cuándo |
 | `last_practiced_at` | nulo | |
 
@@ -364,7 +364,8 @@ Solo se agregan filas: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` (DEC-4
 - `institution_memberships (user_id, status)`
 - `classrooms (institution_id)`, `classroom_teachers (membership_id)` y `classroom_enrollments (membership_id)`
 - `classroom_requests (classroom_id, status)` y `classroom_requests (user_id)`
-- `contents (category_id, status)`
+- `categories (level_id, position)`, `contents (category_id, status)` y `content_components (component_id)`
+- `user_content_progress (content_id)`
 - `game_rounds (user_id, status, completed_at)` y `game_rounds (assignment_id, enrollment_id)`
 - `audit_logs (institution_id, created_at)`
 

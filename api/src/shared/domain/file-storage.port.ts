@@ -29,6 +29,8 @@ export interface FileStorage {
   /** Null when the file does not exist. */
   stat(key: string): Promise<StoredFile | null>;
   read(key: string): Promise<Uint8Array>;
+  /** For files the server already has. Browsers use createUploadUrl. */
+  write(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** Resolves to false when it fails, and never rejects: a leftover file must not undo anything. */
   remove(key: string): Promise<boolean>;
 }

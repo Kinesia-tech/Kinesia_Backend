@@ -8,6 +8,7 @@ import {
   type StorageSettings,
 } from '../config/storage-settings.js';
 import { ImageUploadService } from './application/image-upload.service.js';
+import { UploadService } from './application/upload.service.js';
 import { CLOCK } from './domain/clock.port.js';
 import { EMAIL_SENDER } from './domain/email-sender.port.js';
 import { FILE_STORAGE, type FileStorage } from './domain/file-storage.port.js';
@@ -85,7 +86,12 @@ function createEmailTransport(
     },
     {
       provide: ImageUploadService,
-      useFactory: (storage: FileStorage) => new ImageUploadService(storage),
+      useFactory: (uploads: UploadService) => new ImageUploadService(uploads),
+      inject: [UploadService],
+    },
+    {
+      provide: UploadService,
+      useFactory: (storage: FileStorage) => new UploadService(storage),
       inject: [FILE_STORAGE],
     },
   ],
@@ -97,6 +103,7 @@ function createEmailTransport(
     EMAIL_SENDER,
     FILE_STORAGE,
     ImageUploadService,
+    UploadService,
   ],
 })
 export class SharedModule {}

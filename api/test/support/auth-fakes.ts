@@ -49,6 +49,7 @@ import {
   type User,
   UserStatus,
 } from '../../src/modules/users/domain/user.js';
+import { UploadService } from '../../src/shared/application/upload.service.js';
 import { ImageUploadService } from '../../src/shared/application/image-upload.service.js';
 import type { FileStorage } from '../../src/shared/domain/file-storage.port.js';
 import type { EmailMessage } from '../../src/shared/domain/email-sender.port.js';
@@ -239,9 +240,14 @@ export function createAuthFakes() {
       );
     },
     read: (key) => Promise.resolve(files.get(key)?.body ?? new Uint8Array()),
+    write: (key, body, contentType) => {
+      files.set(key, { body, contentType });
+      return Promise.resolve();
+    },
     remove: (key) => Promise.resolve(files.delete(key)),
   };
-  const images = new ImageUploadService(storage);
+  const uploads = new UploadService(storage);
+  const images = new ImageUploadService(uploads);
   const transactions = { run: <T>(work: () => Promise<T>) => work() };
   const emailSender = {
     send: (message: EmailMessage) => {

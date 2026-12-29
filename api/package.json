@@ -28,6 +28,8 @@
     "migration:revert": "npm run build && npm run typeorm -- migration:revert",
     "seed": "npm run build && node dist/database/seeds/run-seeds.js",
     "storage:cors": "npm run build && node dist/cli/configure-storage-cors.js",
+    "content:import": "npm run build && node dist/cli/import-content.js",
+    "content:check": "npm run build && node dist/cli/check-content.js",
     "storage:check": "npm run build && node dist/cli/check-storage.js"
   },
   "dependencies": {

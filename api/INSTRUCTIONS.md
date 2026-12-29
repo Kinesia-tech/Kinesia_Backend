@@ -59,7 +59,7 @@ Una persona crea **una sola cuenta** y siempre conserva su espacio personal de a
 
 ### Fuera del MVP
 
-XP, rachas, vidas, medallas, ranking, notificaciones en la app, chat, verificación de correo, pagos y edición del contenido por profesores. No los construyas ni dejes tablas vacías para ellos.
+XP, rachas, vidas, medallas, ranking, notificaciones en la app, correos al aprobar o rechazar solicitudes de clase (DEC-74), chat, verificación de correo, pagos y edición del contenido por profesores. No los construyas ni dejes tablas vacías para ellos.
 
 ---
 
@@ -335,15 +335,22 @@ En palabras y frases, `ñ` se convierte en `ni`. Así no choca con la `n`, que e
 
 Los videos se generan con IA y pueden mostrar señas incorrectas. Al publicar se puede registrar en `reviewerName` quién validó la seña.
 
+- Desde la primera publicación, el slug y el tipo no cambian (DEC-75).
+- Cambiar el video de algo publicado lo devuelve a borrador, para revisarlo otra vez.
+- Una seña que forma parte de una frase publicada no se archiva ni vuelve a borrador: `409`, indicando las frases (DEC-76).
+- **No adivines qué señas tienen movimiento.** Por defecto son `STATIC` y sin cámara, hasta que las revise alguien que domine LSC (PEN-15).
+
 ### Carga de videos (solo administrador general)
 
 1. `POST /admin/uploads` devuelve una URL firmada de subida y una `key`.
 2. El navegador sube el archivo directamente a Backblaze con `PUT`.
-3. `POST /admin/contents` o `PATCH` recibe la `key`. El servidor comprueba que exista, su tipo y su tamaño.
+3. `POST /admin/contents` o `PATCH` recibe la `key`. El servidor comprueba que exista, su tipo, su tamaño y que sea realmente un MP4 (DEC-77).
 
 - Video: `video/mp4`, máximo 10 MB; se recomienda menos de 1,5 MB. Miniatura y foto: JPG, PNG o WebP, máximo 2 MB.
 - Se guarda solo la `key`, nunca una URL. La lectura usa URL firmadas nuevas en cada respuesta: 60 minutos para videos, 15 para imágenes.
 - Valida que la `key` tenga el prefijo que el backend asignó. Un archivo que no cumple se elimina del bucket.
+- `npm run content:import` carga una carpeta de videos con un CSV, siempre en borrador (DEC-79). Pasos en `README.md`. **No lo ejecutes contra el bucket real sin permiso del encargado.**
+- `npm run content:check` revisa que existan los archivos de lo publicado.
 - Usa un bucket propio de Kinesia, no el de otro proyecto.
 - El CORS del bucket debe permitir `PUT`, `GET` y `HEAD` desde el frontend. La opción simple de la consola de Backblaze no habilita `PUT`; se configura por API.
 

@@ -3,6 +3,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { parseAdminSeedEnvironment } from '../../config/admin-seed-environment.js';
 import { NodeEnvironment } from '../../config/environment.js';
+import { LoadCatalogUseCase } from '../../modules/content/application/load-catalog.use-case.js';
 import { LoadLegalDocumentsUseCase } from '../../modules/legal/application/load-legal-documents.use-case.js';
 import { EnsureAdminUseCase } from '../../modules/users/application/ensure-admin.use-case.js';
 import { parseLegalDraft } from './legal-draft.js';
@@ -51,7 +52,16 @@ const seedLegal: Seed = async (app, log) => {
   }
 };
 
-export const SEEDS = { admin: seedAdmin, legal: seedLegal } as const;
+const seedCatalog: Seed = async (app, log) => {
+  const { categories, letters } = await app.get(LoadCatalogUseCase).execute();
+  log(`catalog: ${categories} categories and ${letters} draft letters created`);
+};
+
+export const SEEDS = {
+  admin: seedAdmin,
+  legal: seedLegal,
+  catalog: seedCatalog,
+} as const;
 export type SeedName = keyof typeof SEEDS;
 
 export function isSeedName(name: string): name is SeedName {

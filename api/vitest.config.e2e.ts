@@ -7,6 +7,8 @@ export default defineConfig({
     include: ['test/e2e/**/*.e2e-spec.ts', 'test/integration/**/*.int-spec.ts'],
     // The suites share one database.
     fileParallelism: false,
+    // Starting the application runs every migration, and each stage adds one.
+    hookTimeout: 30_000,
     env: {
       NODE_ENV: 'test',
       PORT: '3000',
